@@ -34,7 +34,7 @@ Plain words use the same map. "Avoid", "skip", "no", "don't use", and "X is down
 | glm, ilmu | `ilmu/*` |
 | gpt, openai | `gpt-*` |
 | flash, flashx | `*flash*` |
-| one model (astra, luna, sol) | its full id, for example `gpt-6-astra` |
+| one model (astra, luna, sol) | its full id, for example `gpt-6.2-astra` |
 
 Always quote the pattern. If a word fits no row here and no model id in pstack, run `--dry-run` first, show the matches, and wait for a yes. Do the same when a word could mean more than one set, such as "the fast ones".
 

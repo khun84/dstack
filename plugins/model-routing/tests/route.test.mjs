@@ -14,9 +14,9 @@ const PSTACK = `## claude-code
 bug-fix: opus
 ## codex
 # comment line
-bug-fix: gpt-6.1-sol (reasoning_effort: medium) or ilmu/glm-5.3 (reasoning_effort: high) or ilmu/ilmu-glm-5.3 (reasoning_effort: high)
+bug-fix: gpt-6.2-sol (reasoning_effort: medium) or ilmu/glm-5.3 (reasoning_effort: high) or ilmu/ilmu-glm-5.3 (reasoning_effort: high)
 live verification: ilmu/glm-5.3-flashx (reasoning_effort: high) or gpt-6-luna (reasoning_effort: max)
-arena runners: gpt-6-astra (high), ilmu/glm-5.3 (max)
+arena runners: gpt-6.2-astra (high), ilmu/glm-5.3 (max)
 `;
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), "../scripts");
@@ -32,7 +32,7 @@ const patterns = (thread) => readRules(thread).map((rule) => rule.pattern);
 test("reads only the codex block, with efforts", () => {
   const rows = parseRows(PSTACK);
   assert.deepEqual([...rows.keys()], ["bug-fix", "live verification", "arena runners"]);
-  assert.deepEqual(rows.get("bug-fix")[0], { model: "gpt-6.1-sol", effort: "medium" });
+  assert.deepEqual(rows.get("bug-fix")[0], { model: "gpt-6.2-sol", effort: "medium" });
   assert.deepEqual(rows.get("arena runners")[1], { model: "ilmu/glm-5.3", effort: "max" });
 });
 
@@ -50,11 +50,11 @@ test("dry run reports matches and saves nothing", () => {
 
 test("block, unblock, and reset change only this chat", () => {
   route("t-life", "block", "ilmu/*");
-  route("t-life", "block", "gpt-6-astra");
-  assert.deepEqual(patterns("t-life"), ["ilmu/*", "gpt-6-astra"]);
+  route("t-life", "block", "gpt-6.2-astra");
+  assert.deepEqual(patterns("t-life"), ["ilmu/*", "gpt-6.2-astra"]);
   assert.deepEqual(patterns("t-other"), []);
   route("t-life", "unblock", "ilmu/*");
-  assert.deepEqual(patterns("t-life"), ["gpt-6-astra"]);
+  assert.deepEqual(patterns("t-life"), ["gpt-6.2-astra"]);
   assert.equal(route("t-life", "unblock", "ilmu/*").code, 2);
   route("t-life", "reset");
   assert.equal(existsSync(join(root, "state", "t-life.json")), false);
@@ -63,15 +63,15 @@ test("block, unblock, and reset change only this chat", () => {
 test("guard allows when the chat has no rules or the model is not blocked", () => {
   assert.equal(spawn("t-free", "ilmu/glm-5.3"), null);
   route("t-allow", "block", "ilmu/*");
-  assert.equal(spawn("t-allow", "gpt-6.1-sol"), null);
+  assert.equal(spawn("t-allow", "gpt-6.2-sol"), null);
   assert.equal(decide({ tool_name: "exec_command", session_id: "t-allow", tool_input: { model: "ilmu/glm-5.3" } }), null);
 });
 
 test("guard denies a blocked model and names unblocked models from the same rows", () => {
   route("t-deny", "block", "ilmu/*");
   const reason = spawn("t-deny", "ilmu/glm-5.3");
-  assert.match(reason, /gpt-6\.1-sol \(medium\): bug-fix/);
-  assert.match(reason, /gpt-6-astra \(high\): arena runners/);
+  assert.match(reason, /gpt-6\.2-sol \(medium\): bug-fix/);
+  assert.match(reason, /gpt-6\.2-astra \(high\): arena runners/);
   assert.doesNotMatch(reason, /ilmu\/ilmu-glm-5\.3/);
   assert.match(reason, /Do not ask the user/);
 });
@@ -87,14 +87,14 @@ test("guard tells the agent to ask only when no equal model is left", () => {
 test("a broken routing file denies spawns and shows in the status line", () => {
   mkdirSync(join(root, "state"), { recursive: true });
   writeFileSync(join(root, "state", "t-broken.json"), "{not json");
-  assert.match(spawn("t-broken", "gpt-6.1-sol"), /broken/);
+  assert.match(spawn("t-broken", "gpt-6.2-sol"), /broken/);
   assert.match(statusLine({ session_id: "t-broken" }), /broken/);
 });
 
 test("status line is silent without rules and lists rules when set", () => {
   assert.equal(statusLine({ session_id: "t-quiet" }), "");
-  route("t-line", "block", "gpt-6-astra");
-  assert.equal(statusLine({ session_id: "t-line" }), "Model routing for this chat: blocked gpt-6-astra.");
+  route("t-line", "block", "gpt-6.2-astra");
+  assert.equal(statusLine({ session_id: "t-line" }), "Model routing for this chat: blocked gpt-6.2-astra.");
 });
 
 test("guard.mjs as a hook prints a deny decision, and stays silent on bad input", () => {
@@ -127,7 +127,7 @@ test("guard subprocess allows missing state and denies broken state", () => {
   writeFileSync(join(root, "state", "t-bad-hook.json"), "{not json");
   for (const [thread, denied] of [["t-missing-hook", false], ["t-bad-hook", true]]) {
     const result = spawnSync(process.execPath, [join(scripts, "guard.mjs")], {
-      input: JSON.stringify({ tool_name: "spawn_agent", session_id: thread, tool_input: { model: "gpt-6.1-sol" } }),
+      input: JSON.stringify({ tool_name: "spawn_agent", session_id: thread, tool_input: { model: "gpt-6.2-sol" } }),
       env: { ...process.env, PSTACK_MODELS: root }, encoding: "utf8",
     });
     assert.equal(result.status, 0, result.stderr);
@@ -140,7 +140,7 @@ test("guard subprocess allows missing state and denies broken state", () => {
 
 test("concurrent block commands keep every distinct rule", async () => {
   const expected = Array.from({ length: 40 }, (_, mask) =>
-    [..."gpt-6.1-sol"].map((char, index) => index < 6 && (mask & (1 << index)) ? "?" : char).join(""));
+    [..."gpt-6.2-sol"].map((char, index) => index < 6 && (mask & (1 << index)) ? "?" : char).join(""));
   assert.equal(new Set(expected).size, 40);
   const results = await Promise.all(expected.map((pattern) => new Promise((resolve, reject) => {
     const child = spawnProcess(process.execPath, [join(scripts, "route.mjs"), "block", pattern, "--thread", "t-concurrent"], {
