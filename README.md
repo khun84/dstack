@@ -28,6 +28,8 @@ Scripts and hooks are Node.js (`.mjs`) with built-in modules only, no npm packag
 
 - `plain-it`. Remind Codex to use plain English and check inline Git commit messages. It uses Python 3 and Git. If these hooks are already in your user hook config, remove the matching entries after you verify the plugin so each hook runs once.
 
+- `mem0-memory`. Share Codex memory across machines through a self-hosted Mem0. A `UserPromptSubmit` hook adds matching memories to every prompt, and `$mem0-memory` mirrors local Codex memory into Mem0, one mirror per machine. Settings live in `~/.config/mem0/recall.env`, outside the repo. It uses Python 3.
+
 ## Add a plugin
 
 1. Create `plugins/<name>/` with its shared files.
