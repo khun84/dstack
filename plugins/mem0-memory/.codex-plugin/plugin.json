@@ -1,0 +1,18 @@
+{
+  "name": "mem0-memory",
+  "version": "0.1.0",
+  "description": "Share Codex memory across machines through a self-hosted Mem0: recall matching memories on every prompt, and mirror local Codex memory into Mem0.",
+  "keywords": ["codex", "mem0", "memory", "hooks"],
+  "skills": "./skills/",
+  "hooks": "./hooks/codex-hooks.json",
+  "interface": {
+    "displayName": "Mem0 memory",
+    "shortDescription": "Recall and mirror Codex memory through self-hosted Mem0.",
+    "category": "Productivity",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "$mem0-memory set up this machine",
+      "$mem0-memory mirror now"
+    ]
+  }
+}
