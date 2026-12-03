@@ -14,9 +14,9 @@ const PSTACK = `## claude-code
 bug-fix: opus
 ## codex
 # comment line
-bug-fix: gpt-6.2-sol (reasoning_effort: medium) or ilmu/glm-5.3 (reasoning_effort: high) or ilmu/ilmu-glm-5.3 (reasoning_effort: high)
+bug-fix: gpt-6.2-sol (reasoning_effort: medium) or zai/glm-5.4 (reasoning_effort: high)
 live verification: ilmu/glm-5.3-flashx (reasoning_effort: high) or gpt-6-luna (reasoning_effort: max)
-arena runners: gpt-6.2-astra (high), ilmu/glm-5.3 (max)
+arena runners: gpt-6.2-astra (high), zai/glm-5.4 (max)
 `;
 
 const scripts = join(dirname(fileURLToPath(import.meta.url)), "../scripts");
@@ -33,7 +33,7 @@ test("reads only the codex block, with efforts", () => {
   const rows = parseRows(PSTACK);
   assert.deepEqual([...rows.keys()], ["bug-fix", "live verification", "arena runners"]);
   assert.deepEqual(rows.get("bug-fix")[0], { model: "gpt-6.2-sol", effort: "medium" });
-  assert.deepEqual(rows.get("arena runners")[1], { model: "ilmu/glm-5.3", effort: "max" });
+  assert.deepEqual(rows.get("arena runners")[1], { model: "zai/glm-5.4", effort: "max" });
 });
 
 test("block refuses a pattern that matches no pstack model", () => {
@@ -61,18 +61,18 @@ test("block, unblock, and reset change only this chat", () => {
 });
 
 test("guard allows when the chat has no rules or the model is not blocked", () => {
-  assert.equal(spawn("t-free", "ilmu/glm-5.3"), null);
+  assert.equal(spawn("t-free", "zai/glm-5.4"), null);
   route("t-allow", "block", "ilmu/*");
   assert.equal(spawn("t-allow", "gpt-6.2-sol"), null);
-  assert.equal(decide({ tool_name: "exec_command", session_id: "t-allow", tool_input: { model: "ilmu/glm-5.3" } }), null);
+  assert.equal(decide({ tool_name: "exec_command", session_id: "t-allow", tool_input: { model: "zai/glm-5.4" } }), null);
 });
 
 test("guard denies a blocked model and names unblocked models from the same rows", () => {
-  route("t-deny", "block", "ilmu/*");
-  const reason = spawn("t-deny", "ilmu/glm-5.3");
+  route("t-deny", "block", "*glm*");
+  const reason = spawn("t-deny", "zai/glm-5.4");
   assert.match(reason, /gpt-6\.2-sol \(medium\): bug-fix/);
   assert.match(reason, /gpt-6\.2-astra \(high\): arena runners/);
-  assert.doesNotMatch(reason, /ilmu\/ilmu-glm-5\.3/);
+  assert.doesNotMatch(reason, /- zai\/glm-5\.4/);
   assert.match(reason, /Do not ask the user/);
 });
 
@@ -82,6 +82,14 @@ test("guard tells the agent to ask only when no equal model is left", () => {
   const reason = spawn("t-none", "ilmu/glm-5.3-flashx");
   assert.match(reason, /Ask the user/);
   assert.doesNotMatch(reason, /Do not ask the user/);
+});
+
+test("the glm pattern blocks GLM 5.4 through Magpie and no GPT or Claude model", () => {
+  const result = route("t-glm54", "block", "*glm*", "--dry-run");
+  assert.equal(result.code, 0, result.out);
+  assert.match(result.out, /zai\/glm-5\.4/);
+  assert.match(result.out, /ilmu\/glm-5\.3-flashx/);
+  assert.doesNotMatch(result.out, /gpt-|claude\//);
 });
 
 test("a broken routing file denies spawns and shows in the status line", () => {
@@ -98,9 +106,9 @@ test("status line is silent without rules and lists rules when set", () => {
 });
 
 test("guard.mjs as a hook prints a deny decision, and stays silent on bad input", () => {
-  route("t-hook", "block", "ilmu/*");
+  route("t-hook", "block", "*glm*");
   const hook = (input) => spawnSync(process.execPath, [join(scripts, "guard.mjs")], { input, env: process.env, encoding: "utf8" });
-  const denied = hook(JSON.stringify({ tool_name: "spawn_agent", session_id: "t-hook", tool_input: { model: "ilmu/glm-5.3" } }));
+  const denied = hook(JSON.stringify({ tool_name: "spawn_agent", session_id: "t-hook", tool_input: { model: "zai/glm-5.4" } }));
   assert.equal(JSON.parse(denied.stdout).hookSpecificOutput.permissionDecision, "deny");
   const garbage = hook("not json");
   assert.equal(garbage.status, 0);
@@ -108,9 +116,9 @@ test("guard.mjs as a hook prints a deny decision, and stays silent on bad input"
 });
 
 test("guard still denies when the pstack path is a directory", () => {
-  route("t-unreadable", "block", "ilmu/*");
+  route("t-unreadable", "block", "*glm*");
   const result = spawnSync(process.execPath, [join(scripts, "guard.mjs")], {
-    input: JSON.stringify({ tool_name: "spawn_agent", session_id: "t-unreadable", tool_input: { model: "ilmu/glm-5.3" } }),
+    input: JSON.stringify({ tool_name: "spawn_agent", session_id: "t-unreadable", tool_input: { model: "zai/glm-5.4" } }),
     env: { ...process.env, PSTACK_MODELS: root },
     encoding: "utf8",
   });

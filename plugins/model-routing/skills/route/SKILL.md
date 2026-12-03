@@ -20,9 +20,9 @@ After a block, check the next turn's context for `Model routing for this chat: b
 | User types | Command |
 |---|---|
 | `$route` | `status` |
-| `$route glm` | `block 'ilmu/*'` |
-| `$route +glm` | `unblock 'ilmu/*'` |
-| `$route ?glm` | `block 'ilmu/*' --dry-run` |
+| `$route glm` | `block '*glm*'` |
+| `$route +glm` | `unblock '*glm*'` |
+| `$route ?glm` | `block '*glm*' --dry-run` |
 | `$route off` or `$route reset` | `reset` |
 
 Plain words use the same map. "Avoid", "skip", "no", "don't use", and "X is down" mean block. "X is fine again" and "allow X" mean unblock. "Back to normal", "default routing", and "clear" mean reset. "What if", "preview", "dry run", and "check first" mean `--dry-run`.
@@ -31,7 +31,8 @@ Plain words use the same map. "Avoid", "skip", "no", "don't use", and "X is down
 
 | Words | Pattern |
 |---|---|
-| glm, ilmu | `ilmu/*` |
+| glm | `*glm*`. It covers every GLM provider, so `ilmu/glm-5.3-flashx` and `zai/glm-5.4` are both blocked |
+| ilmu | `ilmu/*`. Only the models served by the ilmu provider |
 | gpt, openai | `gpt-*` |
 | flash, flashx | `*flash*` |
 | one model (astra, luna, sol) | its full id, for example `gpt-6.2-astra` |
