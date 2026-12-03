@@ -1,6 +1,6 @@
 {
   "name": "mem0-memory",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Share Codex memory across machines through a self-hosted Mem0: recall matching memories on every prompt, and mirror local Codex memory into Mem0.",
   "keywords": ["codex", "mem0", "memory", "hooks"],
   "skills": "./skills/",

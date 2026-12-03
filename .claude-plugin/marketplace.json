@@ -11,7 +11,7 @@
       "name": "mem0-memory",
       "source": "./plugins/mem0-memory",
       "description": "Share memory across machines and harnesses through a self-hosted Mem0.",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "category": "productivity"
     }
   ]

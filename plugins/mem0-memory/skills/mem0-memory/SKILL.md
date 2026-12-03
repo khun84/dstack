@@ -23,7 +23,7 @@ The hook already added the best matches for this prompt. Search again only when 
 | Remove a fact | `delete_memory` | Only when the user asks. The delete is permanent, so name the record to the user first. |
 | See everything in a scope | `list_memories` | Use for audits, not for answering a question. |
 
-In Claude Code the tools are named `mcp__plugin_mem0-memory_mem0__<tool>`. In Codex they come from the user's own MCP config, if one is set up.
+The full tool name depends on where the server is registered. In Claude Code it is `mcp__plugin_mem0-memory_mem0__<tool>` from this plugin, or `mcp__mem0__<tool>` when the user config already has a `mem0` server with the same URL (Claude Code then loads only that one). In Codex the tools come from the user's own MCP config, if one is set up.
 
 Rules:
 
@@ -65,8 +65,8 @@ Rules:
    claude plugin install mem0-memory@dstack --scope user
    ```
 
-2. Start a new session. Run `/mcp`, pick the `mem0` server from this plugin, and sign in.
-3. If a `mem0` server is also in the user config (`claude mcp get mem0`), remove it with `claude mcp remove mem0 -s user`. Otherwise the same tools load twice.
+2. Start a new session. Run `/mcp`, pick the `mem0` server, and sign in.
+3. If the user config already has a `mem0` server with the same URL (`claude mcp get mem0`), Claude Code uses that one and skips the plugin copy, so the tools load once. Nothing needs to change.
 
 ### Codex
 
