@@ -1,0 +1,11 @@
+{
+  "name": "mem0-memory",
+  "version": "0.2.0",
+  "description": "Share memory across machines and harnesses through a self-hosted Mem0: recall matching memories on every prompt, and search or save memories through the mem0 MCP server.",
+  "author": {
+    "name": "khun84"
+  },
+  "repository": "https://github.com/khun84/dstack",
+  "keywords": ["claude-code", "mem0", "memory", "hooks", "mcp"],
+  "hooks": "./hooks/claude-hooks.json"
+}
