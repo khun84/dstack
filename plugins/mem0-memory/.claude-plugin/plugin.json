@@ -1,7 +1,7 @@
 {
   "name": "mem0-memory",
-  "version": "0.2.1",
-  "description": "Share memory across machines and harnesses through a self-hosted Mem0: recall matching memories on every prompt, and search or save memories through the mem0 MCP server.",
+  "version": "0.2.2",
+  "description": "Share memory across machines and harnesses through a self-hosted Mem0: recall matching memories on every prompt, and teach the agent to search and save memories with the mem0 MCP tools.",
   "author": {
     "name": "khun84"
   },

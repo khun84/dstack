@@ -29,7 +29,7 @@ Scripts and hooks are Node.js (`.mjs`) with built-in modules only, no npm packag
 
 - `plain-it`. Remind Codex to use plain English and check inline Git commit messages. It uses Python 3 and Git. If these hooks are already in your user hook config, remove the matching entries after you verify the plugin so each hook runs once.
 
-- `mem0-memory`. Share memory across machines and harnesses through a self-hosted Mem0. A `UserPromptSubmit` hook adds matching memories to every prompt, and the skill tells the agent when to search and save memories. In Claude Code the plugin also brings the `mem0` MCP server. In Codex, `$mem0-memory` mirrors local Codex memory into Mem0, one mirror per machine. Settings live in `~/.config/mem0/recall.env`, outside the repo. It uses Python 3. Codex and Claude Code.
+- `mem0-memory`. Share memory across machines and harnesses through a self-hosted Mem0. A `UserPromptSubmit` hook adds matching memories to every prompt, and the skill tells the agent when to search and save memories with the `mem0` MCP tools. The plugin does not add the MCP server; add it once per machine. In Codex, `$mem0-memory` mirrors local Codex memory into Mem0, one mirror per machine. Settings live in `~/.config/mem0/recall.env`, outside the repo. It uses Python 3. Codex and Claude Code.
 
 ## Add a plugin
 

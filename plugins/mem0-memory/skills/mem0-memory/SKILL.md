@@ -8,7 +8,7 @@ description: Search, save, or fix the user's long-term memory in their self-host
 Mem0 holds the user's memory for every machine and every harness (Codex and Claude Code). The plugin has three parts:
 
 - A `UserPromptSubmit` hook (`scripts/recall.py`). On every prompt it searches Mem0 and adds up to 5 matching memories (score 0.55 or higher) to the context. It prints nothing on any error, so a down server never blocks a prompt.
-- The `mem0` MCP server (`https://mcp.iamdanieel.com/mem0/mcp`). Use its tools to search, save, and fix memories during a task.
+- A skill (this file). It tells the agent how to use the tools of the `mem0` MCP server (`https://mcp.iamdanieel.com/mem0/mcp`). The plugin does not add that server. Add it once per machine (see the setup below).
 - A mirror script (`scripts/mirror_codex_memory.py`). It copies local Codex memory into Mem0. Codex only.
 
 ## Use memory during a task
@@ -23,7 +23,7 @@ The hook already added the best matches for this prompt. Search again only when 
 | Remove a fact | `delete_memory` | Only when the user asks. The delete is permanent, so name the record to the user first. |
 | See everything in a scope | `list_memories` | Use for audits, not for answering a question. |
 
-The full tool name depends on where the server is registered. In Claude Code it is `mcp__plugin_mem0-memory_mem0__<tool>` from this plugin, or `mcp__mem0__<tool>` when the user config already has a `mem0` server with the same URL (Claude Code then loads only that one). In Codex the tools come from the user's own MCP config, if one is set up.
+In Claude Code the tools are named `mcp__mem0__<tool>`. If they are missing, the `mem0` MCP server is not added or not signed in on this machine.
 
 Rules:
 
@@ -58,15 +58,20 @@ Rules:
 
 ### Claude Code
 
-1. Install from GitHub:
+1. Add the `mem0` MCP server:
+
+   ```
+   claude mcp add --transport http --scope user mem0 https://mcp.iamdanieel.com/mem0/mcp
+   ```
+
+2. Install the plugin from GitHub:
 
    ```
    claude plugin marketplace add khun84/dstack
    claude plugin install mem0-memory@dstack --scope user
    ```
 
-2. Start a new session. Run `/mcp`, pick the `mem0` server, and sign in.
-3. If the user config already has a `mem0` server with the same URL (`claude mcp get mem0`), Claude Code uses that one and skips the plugin copy, so the tools load once. Nothing needs to change.
+3. Start a new session. Run `/mcp`, pick the `mem0` server, and sign in.
 
 ### Codex
 
