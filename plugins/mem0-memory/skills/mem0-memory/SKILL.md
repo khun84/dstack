@@ -1,14 +1,36 @@
 ---
 name: mem0-memory
-description: Set up or run the Mem0 memory plugin. Use when the user asks to connect this machine to Mem0, check memory recall, or mirror (sync) local Codex memory into Mem0.
+description: Search, save, or fix the user's long-term memory in their self-hosted Mem0, and set up or check the Mem0 memory plugin. Use when the user says "remember this", asks what you know about them or a past decision, corrects a fact you got from memory, asks to connect this machine to Mem0, or asks to mirror (sync) local Codex memory into Mem0.
 ---
 
 # Mem0 memory
 
-The plugin has two parts:
+Mem0 holds the user's memory for every machine and every harness (Codex and Claude Code). The plugin has three parts:
 
-- A `UserPromptSubmit` hook (`scripts/recall.py`). On every prompt it searches Mem0 and prints up to 5 matching memories (score 0.55 or higher). It prints nothing on any error.
-- A mirror script (`scripts/mirror_codex_memory.py`). It copies `memory_summary.md`, `MEMORY.md` and the ad-hoc notes from `~/.codex/memories` into Mem0. Each machine has its own mirror, so a run on one machine never deletes another machine's chunks.
+- A `UserPromptSubmit` hook (`scripts/recall.py`). On every prompt it searches Mem0 and adds up to 5 matching memories (score 0.55 or higher) to the context. It prints nothing on any error, so a down server never blocks a prompt.
+- A skill (this file). It tells the agent how to use the tools of the `mem0` MCP server (`https://mcp.iamdanieel.com/mem0/mcp`). The plugin does not add that server. Add it once per machine (see the setup below).
+- A mirror script (`scripts/mirror_codex_memory.py`). It copies local Codex memory into Mem0. Codex only.
+
+## Use memory during a task
+
+The hook already added the best matches for this prompt. Search again only when the task needs something the hook did not show.
+
+| Need | Tool | Notes |
+|---|---|---|
+| Find what you know about a topic | `search_memories` | Pass a short `query` in the words the memory would use. `top_k` defaults to 10. |
+| Save a new fact | `add_memory` | Pass one fact as `text`. Keep `infer` true, so Mem0 removes duplicates. |
+| Fix a wrong fact | `search_memories`, then `update_memory` | Update the old record by `memory_id`. Do not add a second record that conflicts with it. |
+| Remove a fact | `delete_memory` | Only when the user asks. The delete is permanent, so name the record to the user first. |
+| See everything in a scope | `list_memories` | Use for audits, not for answering a question. |
+
+In Claude Code the tools are named `mcp__mem0__<tool>`. If they are missing, the `mem0` MCP server is not added or not signed in on this machine.
+
+Rules:
+
+- **Save only what the user would want on another machine.** Save stable preferences, decisions and their reasons, and facts about people and projects. Do not save task progress, file contents, or anything that one `git log` can tell.
+- **Never save secrets.** Do not save API keys, tokens, passwords, or personal data that the user did not ask you to keep.
+- **The user's words win.** A memory can be out of date. If it conflicts with what the user says now, follow the user and offer to update the memory.
+- **Leave the scope alone.** The server already uses the shared `user_id`. Do not pass `user_id` unless the user asks for a different scope.
 
 ## Set up a machine
 
@@ -24,18 +46,43 @@ The plugin has two parts:
    # MEM0_RECALL_MIN_SCORE=0.55
    ```
 
-2. Check the connection. This must print matching memories, not nothing:
+   The hook calls the Mem0 REST API. It cannot use the MCP server's OAuth sign-in. On a machine without the local proxy at `localhost:18888`, set `MEM0_BASE_URL` to a REST endpoint and set `MEM0_API_KEY`.
+
+2. Check the hook. This must print matching memories, not nothing:
 
    ```
    echo '{"prompt":"<a question about something stored in Mem0>"}' | python3 "<plugin root>/scripts/recall.py"
    ```
 
-3. Approve the plugin hook in Codex. Codex skips new hooks until they are trusted.
+3. Finish the harness steps below.
 
-4. If the same recall hook is also in `~/.codex/hooks.json`, remove that entry, so the memories are not added twice.
+### Claude Code
+
+1. Add the `mem0` MCP server:
+
+   ```
+   claude mcp add --transport http --scope user mem0 https://mcp.iamdanieel.com/mem0/mcp
+   ```
+
+2. Install the plugin from GitHub:
+
+   ```
+   claude plugin marketplace add khun84/dstack
+   claude plugin install mem0-memory@dstack --scope user
+   ```
+
+3. Start a new session. Run `/mcp`, pick the `mem0` server, and sign in.
+
+### Codex
+
+1. Add the marketplace with `codex plugin marketplace add khun84/dstack`, then install **Mem0 memory** from the Codex plugin list.
+2. Approve the plugin hook in Codex. Codex skips new hooks until they are trusted.
+3. If the same recall hook is also in `~/.codex/hooks.json`, remove that entry, so the memories are not added twice.
 
 ## Mirror local Codex memory
 
 Run `python3 "<plugin root>/scripts/mirror_codex_memory.py" --dry-run` first and show the counts. Then run it without `--dry-run`. A second run must report `added=0 deleted=0`. The script skips chunks that look like secrets and prints only the rule name and section.
 
 Before the first write from a new machine, check that `MEM0_USER_ID` is the shared one. A wrong user id writes the mirror where no other machine searches.
+
+The mirror reads only `~/.codex/memories`. Claude Code memory files are not mirrored.

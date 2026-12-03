@@ -32,7 +32,7 @@
     },
     {
       "name": "mem0-memory",
-      "version": "0.1.0",
+      "version": "0.2.2",
       "source": {
         "source": "local",
         "path": "./plugins/mem0-memory"

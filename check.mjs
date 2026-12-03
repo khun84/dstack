@@ -30,6 +30,35 @@ export function problems(base = root) {
       }
     }
   }
+  found.push(...claudeProblems(base));
+  return found;
+}
+
+// Claude Code catalog is optional: a repo with only Codex plugins has none.
+function claudeProblems(base) {
+  const catalogPath = join(base, ".claude-plugin/marketplace.json");
+  if (!existsSync(catalogPath)) return [];
+  const found = [];
+  const seen = new Set();
+  for (const entry of readJson(catalogPath).plugins) {
+    const { name } = entry;
+    if (seen.has(name)) found.push(`${name}: duplicate name in .claude-plugin/marketplace.json`);
+    seen.add(name);
+    const pluginDir = join(base, entry.source);
+    const manifestPath = join(pluginDir, ".claude-plugin/plugin.json");
+    if (!existsSync(manifestPath)) {
+      found.push(`${name}: missing .claude-plugin/plugin.json`);
+      continue;
+    }
+    const manifest = readJson(manifestPath);
+    if (manifest.name !== name) found.push(`${name}: Claude plugin.json name is ${JSON.stringify(manifest.name)}`);
+    if (manifest.version !== entry.version) {
+      found.push(`${name}: version ${entry.version} in Claude marketplace.json, ${manifest.version} in Claude plugin.json`);
+    }
+    if (typeof manifest.hooks === "string" && !existsSync(join(pluginDir, manifest.hooks))) {
+      found.push(`${name}: Claude hooks points to missing ${manifest.hooks}`);
+    }
+  }
   return found;
 }
 

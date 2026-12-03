@@ -1,0 +1,18 @@
+{
+  "name": "dstack",
+  "owner": {
+    "name": "khun84"
+  },
+  "metadata": {
+    "description": "Agent-agnostic plugins. Claude Code gets the plugins that work outside Codex."
+  },
+  "plugins": [
+    {
+      "name": "mem0-memory",
+      "source": "./plugins/mem0-memory",
+      "description": "Share memory across machines and harnesses through a self-hosted Mem0.",
+      "version": "0.2.2",
+      "category": "productivity"
+    }
+  ]
+}
