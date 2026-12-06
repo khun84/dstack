@@ -1,0 +1,13 @@
+{
+  "name": "break-down-problems",
+  "version": "0.1.0",
+  "description": "Untangle complex problems with first principles, 5 Whys, constraint layers, and leverage points.",
+  "keywords": ["problem-solving", "first-principles", "5-whys", "constraints"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Break Down Problems",
+    "shortDescription": "Find causes, limits, and a useful first step.",
+    "category": "Productivity",
+    "defaultPrompt": ["$break-down-problems help me understand this problem and choose what to test first"]
+  }
+}

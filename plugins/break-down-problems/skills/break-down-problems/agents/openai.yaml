@@ -1,0 +1,4 @@
+interface:
+  display_name: "Break Down Problems"
+  short_description: "Find causes, limits, and a useful first step"
+  default_prompt: "Use $break-down-problems to help me understand this problem and choose what to test first."
