@@ -16,7 +16,7 @@ plugins/<name>/
 | Harness | Catalog | Plugin manifest | Status |
 |---|---|---|---|
 | Codex | `.agents/plugins/marketplace.json` | `.codex-plugin/plugin.json` | Supported |
-| Claude Code | `.claude-plugin/marketplace.json` | `.claude-plugin/plugin.json` | Supported for `mem0-memory` |
+| Claude Code | `.claude-plugin/marketplace.json` | `.claude-plugin/plugin.json` | Supported for `mem0-memory` and `break-down-problems` |
 | Other agents (OpenCode, Cursor, Pi, ...) | | | Planned |
 
 Shared code reads harness-specific inputs (session ID, plugin root, hook payload) at its edge, so the logic in between stays the same for every harness.
@@ -24,6 +24,8 @@ Shared code reads harness-specific inputs (session ID, plugin root, hook payload
 Scripts and hooks are Node.js (`.mjs`) with built-in modules only, no npm packages. Claude Code ships with Node, and plugins cannot install dependencies for you.
 
 ## Plugins
+
+- `break-down-problems`. Help users understand a tangled work or personal problem with `$break-down-problems`. It selects first principles, 5 Whys, constraint layers, or leverage points, then suggests a concrete next step. Adapted from the Chinese “复杂问题分析包”; replies follow the user's language. It has no hooks, scripts, or external services. Codex and Claude Code.
 
 - `model-routing`. Block model providers or models per chat with `$route`. A `spawn_agent` hook denies blocked models and names equal-strength models from `~/.agents/pstack-models.md`. Rules live in `~/.agents/model-routing/<chat id>.json`. Codex only.
 

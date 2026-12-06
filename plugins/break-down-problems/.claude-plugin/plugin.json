@@ -1,0 +1,8 @@
+{
+  "name": "break-down-problems",
+  "version": "0.1.0",
+  "description": "Untangle complex problems with first principles, 5 Whys, constraint layers, and leverage points.",
+  "author": {"name": "khun84"},
+  "repository": "https://github.com/khun84/dstack",
+  "keywords": ["problem-solving", "first-principles", "5-whys", "constraints"]
+}
