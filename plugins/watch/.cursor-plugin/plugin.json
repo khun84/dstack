@@ -1,0 +1,11 @@
+{
+  "name": "watch",
+  "displayName": "Watch",
+  "version": "0.1.0",
+  "description": "Watch a video link or file: frames, a transcript, and a checked summary with one image. Based on claude-video by Bradley Bonanno (MIT).",
+  "author": {"name": "khun84"},
+  "repository": "https://github.com/khun84/dstack",
+  "license": "MIT",
+  "keywords": ["video", "transcription", "speech-to-text", "yt-dlp", "ffmpeg", "summary", "grok-bot"],
+  "skills": "./skills/"
+}

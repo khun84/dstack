@@ -1,0 +1,4 @@
+interface:
+  display_name: "Video Summary"
+  short_description: "Turn a video link into a checked summary and image"
+  default_prompt: "Use $video-summary to summarize this video link and make a summary image."
