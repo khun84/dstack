@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Watch a video link or file: frames, a transcript, and a checked summary with one image. Based on claude-video by Bradley Bonanno (MIT).",
   "license": "MIT",
-  "keywords": ["video", "transcription", "ilmu-asr", "yt-dlp", "ffmpeg", "summary"],
+  "keywords": ["video", "transcription", "speech-to-text", "yt-dlp", "ffmpeg", "summary"],
   "skills": "./skills/",
   "interface": {
     "displayName": "Watch",

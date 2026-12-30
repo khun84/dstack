@@ -13,16 +13,16 @@ import tempfile
 from pathlib import Path
 
 from config import (CONFIG_DIR, CONFIG_FILE, ConfigError, DETAILS, ENGINES, get_config,
-                    load_api_key, load_gemini_key, load_ilmu, read_env_file, resolve_engine, write_settings)
+                    load_api_key, load_gemini_key, load_asr, read_env_file, resolve_engine, write_settings)
 from runtime import configure_stdio, diagnostic, run_text
 
 REQUIRED_BINARIES = ['ffmpeg', 'ffprobe', 'yt-dlp']
 WHISPERX_VERSION = '3.8.6'
 _PERM_WARNED: set[str] = set()
 ENV_TEMPLATE = '''# /watch configuration. No shell interpolation; last assignment wins.
-# Native captions always come first. Optional fallback: auto|whisperx|groq|openai|ilmu|none.
+# Native captions always come first. Optional fallback: auto|whisperx|groq|openai|custom|none.
 # auto preserves the Groq-then-OpenAI preference for existing installations.
-# ilmu also needs WATCH_ILMU_BASE_URL, WATCH_ILMU_MODEL, and ILMU_API_KEY.
+# custom also needs WATCH_ASR_BASE_URL, WATCH_ASR_MODEL, and WATCH_ASR_API_KEY.
 # The first-run skill wizard sets WATCH_DETAIL and WATCH_WHISPER_BACKEND.
 # WATCH_ENGINE=auto|gemini|local. auto uses Gemini when GEMINI_API_KEY is set.
 # With the gemini engine, local videos are uploaded to Google for analysis.
@@ -142,15 +142,15 @@ def _whisperx_status(cfg, detailed=False):
     return ready
 
 
-def _ilmu_problem() -> str | None:
-    """Check the ILMU settings without a network call.
+def _asr_problem() -> str | None:
+    """Check the custom service settings without a network call.
 
     Returns:
-      ``None`` when ILMU can be called. Otherwise the :class:`ConfigError` text,
+      ``None`` when the custom service can be called. Otherwise the :class:`ConfigError` text,
       which names the setting to fix and contains no values.
     """
     try:
-        load_ilmu()
+        load_asr()
     except ConfigError as exc:
         return str(exc)
     return None
@@ -164,7 +164,7 @@ def _status(detailed=False):
 
     Returns:
       A JSON-safe dict without key values. ``backend_ready`` tells whether the
-      configured speech backend has everything it needs; for ``ilmu`` that is a
+      configured speech backend has everything it needs; for ``custom`` that is a
       valid URL and a key, not a working connection.
     """
     missing = _check_binaries()
@@ -180,8 +180,8 @@ def _status(detailed=False):
     chosen = cfg['whisper_backend']
     backend = detected if chosen == 'auto' else chosen
     local_ready = _whisperx_status(cfg, detailed)
-    if chosen == 'ilmu':
-        backend_ready = _ilmu_problem() is None
+    if chosen == 'custom':
+        backend_ready = _asr_problem() is None
     else:
         backend_ready = local_ready if chosen == 'whisperx' else (bool(load_api_key(backend)[1]) if backend in ('groq', 'openai') else chosen == 'none')
     blocked = bool(missing) and binaries_required
@@ -271,9 +271,9 @@ def cmd_install(backend=None, detail=None, engine=None):
         if backend in ('groq', 'openai') and not load_api_key(backend)[1]:
             print(f'[setup] Base watch is ready. Add {backend.upper()}_API_KEY privately to {CONFIG_FILE}, then rerun --backend {backend}.', file=sys.stderr)
             return 3
-        problem = _ilmu_problem() if backend == 'ilmu' else None
+        problem = _asr_problem() if backend == 'custom' else None
         if problem:
-            print(f'[setup] Base watch is ready. {problem} Add it privately, then rerun --backend ilmu.', file=sys.stderr)
+            print(f'[setup] Base watch is ready. {problem} Add it privately, then rerun --backend custom.', file=sys.stderr)
             return 3
         _write_setup_complete()
     print(f'[setup] Base watch is ready. Configuration: {CONFIG_FILE}')
@@ -362,7 +362,7 @@ def main():
     mode.add_argument('--check', action='store_true')
     mode.add_argument('--json', action='store_true')
     mode.add_argument('--install-whisperx', action='store_true')
-    parser.add_argument('--backend', choices=['auto', 'whisperx', 'groq', 'openai', 'ilmu', 'none'])
+    parser.add_argument('--backend', choices=['auto', 'whisperx', 'groq', 'openai', 'custom', 'none'])
     parser.add_argument('--detail', choices=sorted(DETAILS))
     parser.add_argument('--engine', choices=sorted(ENGINES))
     args = parser.parse_args()

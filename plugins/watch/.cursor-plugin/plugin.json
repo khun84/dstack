@@ -6,6 +6,6 @@
   "author": {"name": "khun84"},
   "repository": "https://github.com/khun84/dstack",
   "license": "MIT",
-  "keywords": ["video", "transcription", "ilmu-asr", "yt-dlp", "ffmpeg", "summary", "grok-bot"],
+  "keywords": ["video", "transcription", "speech-to-text", "yt-dlp", "ffmpeg", "summary", "grok-bot"],
   "skills": "./skills/"
 }

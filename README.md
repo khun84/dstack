@@ -35,7 +35,7 @@ Scripts and hooks are Node.js (`.mjs`) with built-in modules only, no npm packag
 
 - `mem0-memory`. Share memory across machines and harnesses through a self-hosted Mem0. A `UserPromptSubmit` hook adds matching memories to every prompt, and the skill tells the agent when to search and save memories with the `mem0` MCP tools. The plugin does not add the MCP server; add it once per machine. In Codex, `$mem0-memory` mirrors local Codex memory into Mem0, one mirror per machine. Settings live in `~/.config/mem0/recall.env`, outside the repo. It uses Python 3. Codex and Claude Code.
 
-- `watch`. Give the agent a video link or file. `$watch` answers questions from frames and a transcript. `$video-summary` transcribes with ILMU ASR only, checks the key points, and makes a summary and one image. Settings live in `~/.config/watch/.env`, outside the repo; ILMU needs `WATCH_ILMU_BASE_URL`, `WATCH_ILMU_MODEL`, and `ILMU_API_KEY`. It uses Python 3, ffmpeg, and yt-dlp. Based on [claude-video](https://github.com/bradautomates/claude-video) by Bradley Bonanno, MIT; see `plugins/watch/UPSTREAM.md`. Codex, Claude Code, Cursor, and Grok Bot.
+- `watch`. Give the agent a video link or file. `$watch` answers questions from frames and a transcript. `$video-summary` transcribes with the speech service you set, checks the key points, and makes a summary and one image. Settings live in `~/.config/watch/.env`, outside the repo; the `custom` speech backend works with any service that has an OpenAI-style `/audio/transcriptions` API, and needs `WATCH_ASR_BASE_URL`, `WATCH_ASR_MODEL`, and `WATCH_ASR_API_KEY`. It uses Python 3, ffmpeg, and yt-dlp. Based on [claude-video](https://github.com/bradautomates/claude-video) by Bradley Bonanno, MIT; see `plugins/watch/UPSTREAM.md`. Codex, Claude Code, Cursor, and Grok Bot.
 
 ## Add a plugin
 
@@ -106,4 +106,4 @@ To test a clone in Cursor without installing, run `cursor-agent --plugin-dir /ab
 
 A Bot works on [a cloud computer](https://docs.grok.com/grok-bot/computer-and-apps), not on yours. It cannot reach a server on your machine, such as `http://127.0.0.1`, and it cannot read your local settings files. Give the Bot a public https address, and enter each key in the [secure secret card](https://docs.grok.com/grok-bot/vault), never in the chat.
 
-For `watch` with ILMU, set `WATCH_ILMU_BASE_URL`, `WATCH_ILMU_MODEL`, and `ILMU_API_KEY`. Take the address and the model name from your ILMU provider.
+For `watch`, set `WATCH_ASR_BASE_URL`, `WATCH_ASR_MODEL`, and `WATCH_ASR_API_KEY`. Take the address and the model name from your speech provider.

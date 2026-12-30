@@ -45,11 +45,11 @@ def normalize_segments(data: object) -> Segments:
     return out
 
 
-def normalize_ilmu(data: object, duration: float) -> Segments:
-    """Turn one ILMU transcription response into segments.
+def normalize_custom(data: object, duration: float) -> Segments:
+    """Turn one response of the custom speech service into segments.
 
-    ILMU returns either plain text or one segment that covers the whole file, so
-    neither carries a speech timestamp. Both become one untimed segment.
+    Some services return only plain text, or one segment that covers the whole
+    file. Neither carries a speech timestamp, so both become one untimed segment.
 
     Args:
       data: Decoded JSON body from ``whisper._post_whisper``. Used keys are

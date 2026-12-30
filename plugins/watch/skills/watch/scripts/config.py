@@ -14,7 +14,7 @@ CONFIG_DIR = Path.home() / '.config' / 'watch'
 CONFIG_FILE = CONFIG_DIR / '.env'
 DEFAULT_DETAIL = 'balanced'
 DETAILS = {'transcript', 'efficient', 'balanced', 'token-burner'}
-BACKENDS = {'auto', 'groq', 'openai', 'whisperx', 'ilmu', 'none'}
+BACKENDS = {'auto', 'groq', 'openai', 'whisperx', 'custom', 'none'}
 ENGINES = {'auto', 'gemini', 'local'}
 DEFAULT_GEMINI_MODEL = 'gemini-3.7-flash'
 
@@ -139,8 +139,8 @@ def _is_loopback(host: str) -> bool:
         return host == 'localhost'
 
 
-def load_ilmu() -> tuple[str, str, str]:
-    """Resolve and validate the ILMU speech settings.
+def load_asr() -> tuple[str, str, str]:
+    """Resolve and validate the settings of the custom speech service.
 
     Every value comes from the environment, then the user config file
     (``CONFIG_FILE``). The cwd ``.env`` is deliberately never read, unlike in
@@ -148,31 +148,31 @@ def load_ilmu() -> tuple[str, str, str]:
 
     Returns:
       ``(endpoint, model, api_key)``: the full transcription URL
-      (``WATCH_ILMU_BASE_URL`` plus ``/audio/transcriptions``), the model name
-      (``WATCH_ILMU_MODEL``, spelled as that server expects), and the secret
-      ``ILMU_API_KEY``. All three are non-empty.
+      (``WATCH_ASR_BASE_URL`` plus ``/audio/transcriptions``), the model name
+      (``WATCH_ASR_MODEL``, spelled as that server expects), and the secret
+      ``WATCH_ASR_API_KEY``. All three are non-empty.
 
     Raises:
       ConfigError: The URL, model, or key is missing, or the URL is neither https nor
         plain http to a loopback host. The message names the setting and never
         contains a value.
     """
-    cfg = get_config(backend_override='ilmu')
-    base = cfg['ilmu_base_url']
-    key = os.environ.get('ILMU_API_KEY', '').strip() or read_env_file().get('ILMU_API_KEY', '').strip()
-    missing = [name for name, value in (('WATCH_ILMU_BASE_URL', base), ('WATCH_ILMU_MODEL', cfg['ilmu_model']),
-                                   ('ILMU_API_KEY', key)) if not value]
+    cfg = get_config(backend_override='custom')
+    base = cfg['asr_base_url']
+    key = os.environ.get('WATCH_ASR_API_KEY', '').strip() or read_env_file().get('WATCH_ASR_API_KEY', '').strip()
+    missing = [name for name, value in (('WATCH_ASR_BASE_URL', base), ('WATCH_ASR_MODEL', cfg['asr_model']),
+                                   ('WATCH_ASR_API_KEY', key)) if not value]
     if missing:
-        raise ConfigError(f"The ilmu backend needs {' and '.join(missing)} in the environment or {CONFIG_FILE}.")
+        raise ConfigError(f"The custom backend needs {' and '.join(missing)} in the environment or {CONFIG_FILE}.")
     try:
         parts = urlsplit(base)
         host, _ = parts.hostname, parts.port  # Reading .port rejects an invalid port.
     except ValueError:
         host = None
     if not host or not (parts.scheme == 'https' or (parts.scheme == 'http' and _is_loopback(host))):
-        raise ConfigError('WATCH_ILMU_BASE_URL must be an https URL; plain http is allowed only for '
+        raise ConfigError('WATCH_ASR_BASE_URL must be an https URL; plain http is allowed only for '
                           'a loopback host such as 127.0.0.1.')
-    return base.rstrip('/') + '/audio/transcriptions', cfg['ilmu_model'], key
+    return base.rstrip('/') + '/audio/transcriptions', cfg['asr_model'], key
 
 
 def resolve_engine(choice: str, has_key: bool) -> str:
@@ -195,8 +195,8 @@ def get_config(*, backend_override: str | None = None) -> dict:
       Setting names mapped to values, read from the environment, then
       ``CONFIG_FILE``, then defaults; never from the cwd ``.env``. Values are
       ``str``, except ``gemini_timeout``, a ``float`` in seconds. Optional
-      settings that are not set are ``''``. ``ilmu_base_url`` is not validated
-      here; use :func:`load_ilmu` for a value that is safe to call.
+      settings that are not set are ``''``. ``asr_base_url`` is not validated
+      here; use :func:`load_asr` for a value that is safe to call.
 
     Raises:
       ConfigError: The config file is unreadable, or the backend, engine, or
@@ -208,7 +208,7 @@ def get_config(*, backend_override: str | None = None) -> dict:
     detail = setting('WATCH_DETAIL', DEFAULT_DETAIL)
     backend = backend_override if backend_override is not None else setting('WATCH_WHISPER_BACKEND', 'auto')
     if backend not in BACKENDS:
-        raise ConfigError('WATCH_WHISPER_BACKEND must be auto, groq, openai, whisperx, ilmu, or none.')
+        raise ConfigError('WATCH_WHISPER_BACKEND must be auto, groq, openai, whisperx, custom, or none.')
     engine = setting('WATCH_ENGINE', 'auto')
     if engine not in ENGINES:
         raise ConfigError('WATCH_ENGINE must be auto, gemini, or local.')
@@ -229,8 +229,8 @@ def get_config(*, backend_override: str | None = None) -> dict:
         'whisperx_batch_size': setting('WATCH_WHISPERX_BATCH_SIZE', '8'),
         'whisperx_language': setting('WATCH_WHISPERX_LANGUAGE'),
         'whisperx_timeout': setting('WATCH_WHISPERX_TIMEOUT'),
-        'ilmu_base_url': setting('WATCH_ILMU_BASE_URL'),
-        'ilmu_model': setting('WATCH_ILMU_MODEL'),
+        'asr_base_url': setting('WATCH_ASR_BASE_URL'),
+        'asr_model': setting('WATCH_ASR_MODEL'),
     }
 
 

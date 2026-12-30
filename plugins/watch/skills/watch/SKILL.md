@@ -67,7 +67,7 @@ Then ask: **For videos without captions, how should watch transcribe?** Present:
 1. `whisperx` (recommended): local transcription, no API key; audio stays on the machine. One-time download of about 1.5 GB. Requires 3 GB free disk, 8 GB RAM, and a compatible 64-bit CPU. Apple Silicon macOS is verified; Linux/Windows recipes and Intel macOS are untested.
 2. `groq`: fast cloud transcription, needs a Groq key.
 3. `openai`: cloud transcription, needs an OpenAI key.
-4. `ilmu`: ILMU ASR; needs a base URL, a model name, and a key. It returns text without speech timestamps.
+4. `custom`: any service with an OpenAI-style `/audio/transcriptions` API; needs a base URL, a model name, and a key.
 5. `none`: captions only; no speech fallback.
 
 Use an existing explicit backend choice without asking again. Do not treat silence as permission to install local models or upload audio; the no-key/no-install path remains available.
@@ -76,7 +76,7 @@ Complete the selected setup using the user's detail value:
 
 ```bash
 python3 "${SKILL_DIR}/scripts/setup.py" --backend whisperx --detail balanced
-# Or: --backend groq / openai / ilmu / none
+# Or: --backend groq / openai / custom / none
 ```
 
 For WhisperX, relay progress while the installer provisions uv, Python 3.12, pinned dependencies, and both model caches. `setup.py --install-whisperx` reruns this managed installer if needed. It writes the backend, executable, model, and completion marker only after warm-up succeeds. A failed local installation never selects a cloud backend automatically.
@@ -115,7 +115,7 @@ python3 "${SKILL_DIR}/scripts/watch.py" "<URL-or-local-path>" --question "<the u
 | `--resolution W` | Frame width, default 512; raise to 1024 for text when needed |
 | `--fps F` | Positive uniform rate override, at most 2 fps and reduced to fit the remaining cap |
 | `--no-dedup` | Preserve near-identical selected frames |
-| `--whisper groq|openai|whisperx|ilmu` | Select this run's fallback; captions still come first |
+| `--whisper groq|openai|whisperx|custom` | Select this run's fallback; captions still come first |
 | `--no-captions` | Skip platform captions and always use the speech backend; metadata is still fetched |
 | `--no-whisper` | Disable every speech fallback, including local; conflicts with `--whisper` and `--no-captions` |
 | `--sub-lang CODE` | Select one exact caption language; default `auto` prefers original-language evidence |
@@ -146,9 +146,9 @@ For a presenter saying “look here,” “notice this,” or similar:
 
 Full-track caption availability is checked before focus filtering. A silent focus interval does not trigger another transcription request. Reports distinguish no speech, disabled fallback, failed modalities, and missing cloud-chunk intervals.
 
-`WATCH_WHISPER_BACKEND=auto|groq|openai|whisperx|ilmu|none` chooses the saved fallback. In `auto`, each provider looks up its key in environment → user config → cwd `.env`, preferring Groq before checking OpenAI. Explicit provider choices never borrow another provider's key.
+`WATCH_WHISPER_BACKEND=auto|groq|openai|whisperx|custom|none` chooses the saved fallback. In `auto`, each provider looks up its key in environment → user config → cwd `.env`, preferring Groq before checking OpenAI. Explicit provider choices never borrow another provider's key.
 
-`ilmu` runs only when it is chosen; `auto` never picks it, and a failed or empty ILMU run never calls another provider. Set `WATCH_ILMU_BASE_URL` (for example `https://asr.example.com/v1`; plain http only for a loopback host), `WATCH_ILMU_MODEL`, and `ILMU_API_KEY` in the environment or `~/.config/watch/.env`. None of them has a default. The cwd `.env` is not read for these. ILMU normally returns text without speech timestamps, so the report gives the span of the uploaded audio instead. Never present that span as the time of a quote, and expect text from outside a `--start`/`--end` range. Every successful raw response is saved in the work dir under `ilmu-raw/` and listed in the report.
+`custom` runs only when it is chosen; `auto` never picks it, and a failed or empty run never calls another provider. Set `WATCH_ASR_BASE_URL` (for example `https://asr.example.com/v1`; plain http only for a loopback host), `WATCH_ASR_MODEL`, and `WATCH_ASR_API_KEY` in the environment or `~/.config/watch/.env`. None of them has a default. The cwd `.env` is not read for these. The request asks for `response_format=json`, which most services answer with text and no speech timestamps. The report then gives the span of the uploaded audio instead. Never present that span as the time of a quote, and expect text from outside a `--start`/`--end` range. Every successful raw response is saved in the work dir under `asr-raw/` and listed in the report.
 
 WhisperX defaults: `WATCH_WHISPERX_MODEL=small`, `WATCH_WHISPERX_DEVICE=cpu`, `WATCH_WHISPERX_COMPUTE_TYPE=int8`, `WATCH_WHISPERX_BATCH_SIZE=8`. No alignment or diarization is run. `WATCH_WHISPERX_LANGUAGE=es` (for example) gives a spoken-language hint; never infer it from `--sub-lang`, which may request a translation. Without a hint, auto-detection is used but reported as unverified because WhisperX 3.8.6 mislabels its JSON language when alignment is disabled.
 
@@ -167,8 +167,8 @@ For follow-ups, reuse evidence already viewed before rerunning. Remove only the 
 - FFmpeg/ffprobe run locally for probing, frames, and mono audio extraction.
 - With `whisperx` selected, audio never leaves the machine. First setup downloads packages and models from PyPI, Hugging Face, and GitHub, with uv/Python installers as needed. Pyannote telemetry is disabled. Warm caches allow offline inference; model libraries may still attempt cache/update network checks.
 - With `groq` or `openai` selected, only extracted audio is uploaded to that provider's transcription endpoint; keys are never shared between providers or logged by watch.
-- With `ilmu` selected, only extracted audio is uploaded, and only to `WATCH_ILMU_BASE_URL`.
-- Runtime artifacts live in this run's working directory. User settings/keys live in `~/.config/watch/.env`; cwd `.env` is a cloud-key fallback, except for `ilmu`. POSIX writes use mode 0600; Windows ACLs are not audited. Use a Linux-home config in WSL, since Windows-mounted homes have different permission semantics.
+- With `custom` selected, only extracted audio is uploaded, and only to `WATCH_ASR_BASE_URL`.
+- Runtime artifacts live in this run's working directory. User settings/keys live in `~/.config/watch/.env`; cwd `.env` is a cloud-key fallback, except for `custom`. POSIX writes use mode 0600; Windows ACLs are not audited. Use a Linux-home config in WSL, since Windows-mounted homes have different permission semantics.
 - The managed environment lives at `~/.cache/watch/whisperx-venv`, outside the plugin. Model caches normally live at `~/.cache/huggingface` and `~/.cache/torch/hub`. uv also caches packages and managed Python. Reinstalling the skill does not remove these.
 
 Bundled scripts: `watch.py`, `download.py`, `frames.py`, `transcribe.py`, `whisper.py`, `local_whisperx.py`, `gemini.py`, `config.py`, `runtime.py`, and `setup.py` under `scripts/`. The base runtime uses only Python's standard library; optional WhisperX dependencies remain in its separate process/environment.

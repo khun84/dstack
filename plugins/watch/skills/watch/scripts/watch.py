@@ -17,12 +17,12 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from config import ConfigError, frame_cap, get_config, load_gemini_key, load_ilmu, resolve_engine  # noqa: E402
+from config import ConfigError, frame_cap, get_config, load_gemini_key, load_asr, resolve_engine  # noqa: E402
 import gemini  # noqa: E402
 from download import download, fetch_captions, is_url, auth_args  # noqa: E402
 from frames import MAX_FPS, auto_fps, auto_fps_focus, extract_at_timestamps, extract_keyframes, extract_scene_or_uniform, format_time, get_metadata, merge_frames, parse_time, parse_timestamps, validate_controls  # noqa: E402
 from transcribe import filter_range, format_transcript, parse_vtt  # noqa: E402
-from whisper import ILMU_RAW_DIR, load_api_key, transcribe_video  # noqa: E402
+from whisper import ASR_RAW_DIR, load_api_key, transcribe_video  # noqa: E402
 from runtime import configure_stdio  # noqa: E402
 
 
@@ -115,7 +115,7 @@ def main() -> int:
       ``0``. A report with partial evidence also returns ``0``.
 
     Raises:
-      ConfigError: A setting is invalid, or ``--whisper ilmu`` has no usable URL
+      ConfigError: A setting is invalid, or ``--whisper custom`` has no usable URL
         or key. This is raised before any network work.
       SystemExit: An option is invalid.
     """
@@ -152,7 +152,7 @@ def main() -> int:
     )
     ap.add_argument(
         "--whisper",
-        choices=["groq", "openai", "whisperx", "ilmu"],
+        choices=["groq", "openai", "whisperx", "custom"],
         default=None,
         help="Select the fallback backend for this run; native captions still come first "
              "unless --no-captions is set.",
@@ -201,8 +201,8 @@ def main() -> int:
     gemini_key = load_gemini_key()
     if resolve_engine(args.engine or config["engine"], bool(gemini_key)) == "gemini":
         return run_gemini(args, config, gemini_key, start_sec, end_sec, auth)
-    if args.whisper == "ilmu":
-        load_ilmu()  # Report a bad explicit choice before any network work.
+    if args.whisper == "custom":
+        load_asr()  # Report a bad explicit choice before any network work.
 
     parent = Path(args.out_dir).expanduser().resolve() if args.out_dir else None
     if parent:
@@ -305,7 +305,7 @@ def main() -> int:
 
     transcript_state = "missing"
     if not track_available and backend_choice != "none" and video_path and meta.get("has_audio"):
-        backend, api_key = (backend_choice, None) if backend_choice in ("whisperx", "ilmu") else load_api_key(None if backend_choice == "auto" else backend_choice)
+        backend, api_key = (backend_choice, None) if backend_choice in ("whisperx", "custom") else load_api_key(None if backend_choice == "auto" else backend_choice)
         if backend:
             try:
                 all_segments, used_backend = transcribe_video(video_path, work / "audio.mp3", backend=backend, api_key=api_key)
@@ -315,8 +315,8 @@ def main() -> int:
                 if used_backend == "whisperx":
                     language = config["whisperx_language"] or "auto (unverified)"
                     transcript_source = f"whisper (whisperx {config['whisperx_model']}, language {language})"
-                elif used_backend == "ilmu":
-                    transcript_source = f"ilmu ({config['ilmu_model']})"
+                elif used_backend == "custom":
+                    transcript_source = f"custom ({config['asr_model']})"
                 else:
                     transcript_source = f"whisper ({used_backend})"
             except SystemExit as exc:
@@ -332,7 +332,7 @@ def main() -> int:
     transcript_segments = filter_range(all_segments, start_sec, end_sec) if focused else all_segments
     transcript_text = format_transcript(transcript_segments)
     untimed = any(not seg.get("timed", True) for seg in transcript_segments)
-    raw_responses = sorted((work / ILMU_RAW_DIR).glob("*.json"))
+    raw_responses = sorted((work / ASR_RAW_DIR).glob("*.json"))
     if track_available:
         transcript_state = "available" if transcript_segments else ("no speech in selected range" if focused and all_segments else "no speech")
     for error in errors:
@@ -402,7 +402,7 @@ def main() -> int:
             end = gap["end"] if gap["end"] is not None else full_duration
             print(f"  - {format_time(gap['start'])} → {format_time(end)}")
     if raw_responses:
-        print("- **Raw ILMU responses:**")
+        print("- **Raw speech responses:**")
         for path in raw_responses:
             print(f"  - `{path}`")
 
