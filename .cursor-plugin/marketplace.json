@@ -1,0 +1,18 @@
+{
+  "name": "dstack",
+  "owner": {
+    "name": "khun84"
+  },
+  "metadata": {
+    "description": "Agent-agnostic plugins. Cursor and Grok Bot get the plugins that work outside Codex."
+  },
+  "plugins": [
+    {
+      "name": "watch",
+      "source": "plugins/watch",
+      "description": "Watch a video link or file: frames, a transcript, and a checked summary with one image.",
+      "version": "0.1.0",
+      "category": "productivity"
+    }
+  ]
+}

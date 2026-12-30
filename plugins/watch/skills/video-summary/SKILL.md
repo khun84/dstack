@@ -24,7 +24,8 @@ Without `uv`, use `python3` with `yt-dlp` on PATH. `ffmpeg` is always needed. Pa
 Keep every flag on the third line. They keep the video on this machine, send only its audio to ILMU, stop platform captions from replacing ILMU, and keep saved cookies out of the download.
 
 - **ILMU only.** If ILMU fails or is not configured, report the error and stop. Never use another speech provider or download a speech model.
-- **Settings.** ILMU needs `WATCH_ILMU_BASE_URL` and `ILMU_API_KEY` in the environment or in `~/.config/watch/.env`. Never print the key.
+- **Settings.** ILMU needs `WATCH_ILMU_BASE_URL` and `ILMU_API_KEY` in the environment or in `~/.config/watch/.env`. Never print the key. Model names depend on the server: a gateway may use `ilmu/ilmu-asr-v4.4`, which is the default, but `https://api.ilmu.ai/v1` needs `WATCH_ILMU_MODEL=ilmu-asr-v4.4`.
+- **Cloud hosts, such as Grok Bot.** Run everything on the cloud computer. It cannot reach `127.0.0.1` on the user's machine, so use the public ILMU address. Ask for `ILMU_API_KEY` with the host's secure secret card, never in the chat. If `uv` or `ffmpeg` is missing, install it. If the site blocks the cloud computer, tell the user. In Grok Bot they can turn on **Route traffic through this computer** in the settings.
 - **Login.** If the site needs a login, tell the user and wait for permission. Only then replace `--no-cookies` with `--cookies-from-browser <browser>`.
 - **Partial evidence.** If the report lists a missing interval, no speech, or missing frames, say so in the summary.
 
@@ -62,7 +63,7 @@ Leave an `unclear` number out of the image. In the text, say that it is unclear.
 
 ## 4. Check risky claims
 
-Check money, law, tax, health, and government claims against the official source, such as the agency's own site or the law. Open the page, and record its URL and the date you read it. A search result is not enough.
+Check money, law, tax, health, and government claims against the official source, such as the agency's own site or the law. Open the page, and record its URL and the date you read it. A search result is not enough. If a page does not open, try one other tool that reads web pages, if the host has one, and one other official page. Then stop. Do not try to get around a bot check. Mark the claim as the video's opinion, and tell the user that you could not check it.
 
 Check only claims that the summary will use. Do not add topics that the video does not explain, even if the post mentions them.
 
@@ -80,14 +81,19 @@ Save it as `OUT_DIR/summary.md`.
 
 ## 6. Make the image
 
-Use the host's image tool. In Codex this is the `imagegen` skill. Make one portrait image that reads well on a phone: one title, at most five short points, and a footer.
+Make one portrait image that reads well on a phone: one title, at most five short points, and a footer.
 
 Give the tool the exact words for the title, each point, and the footer, all in the user's language. Keep only official names and document names in their original language. Use only `confirmed` and `corrected` facts, plus opinions that are labelled as the video's view. The title gives the video's main question or its answer. Transcription mistakes belong in the text, not in the image. Put the limit on who it applies to near the top. Put the source and date in the footer. Do not draw real people from the video, religious symbols, or agency logos.
 
-Open the finished image. Compare every word and number with `facts.md`. Short text can change a rule, so also check who each line is about, and if a limit covers the whole amount or only the part above it. If one is wrong or unreadable, make the image again with less text. If the host has no image tool, deliver the text and say that there is no image.
+Choose how to make it:
+
+- **Image tool.** Use the host's image tool if it has one and it writes the user's language correctly. In Codex this is the `imagegen` skill.
+- **HTML.** Use this if the host has no image tool, as in Claude Code, or if the tool gets a word wrong twice. Write one HTML file, 1080 by 1440 pixels, with inline CSS, no scripts, no remote files, and a font that has the user's language. Escape any text that comes from the video. Then take a screenshot with a headless browser, for example `chrome --headless=new --user-data-dir="$OUT_DIR/browser" --hide-scrollbars --window-size=1080,1440 --screenshot="$OUT_DIR/summary.png" "file://$OUT_DIR/summary.html"`. Chrome may keep running after it writes the file, so stop that process then.
+
+Open the finished image. Compare every word and number with `facts.md`. Short text can change a rule, so also check who each line is about, and if a limit covers the whole amount or only the part above it. If one is wrong or unreadable, make the image again with less text. If neither way works, deliver the text and say that there is no image.
 
 ## 7. Deliver
 
-Copy the final image to `OUT_DIR/summary.png`. Give the user the summary and the image through the host's normal file delivery, and follow the host's rules for file paths. Do not send it to anyone else.
+Save the final image as `OUT_DIR/summary.png`. Give the user the summary and the image through the host's normal file delivery, and follow the host's rules for file paths. Do not send it to anyone else.
 
 Copy the raw transcript files into `OUT_DIR`. When the user has the result, you may delete the `watch-*` work directory inside `OUT_DIR`. Keep everything else there.

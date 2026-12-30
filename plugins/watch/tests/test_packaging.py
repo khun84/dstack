@@ -19,9 +19,9 @@ def test_frontmatter_uses_only_agent_skills_keys():
 
 
 def test_plugin_versions_match_and_skill_keeps_the_upstream_version():
-    claude, codex = (json.loads((ROOT / relative).read_text(encoding='utf-8'))
-                     for relative in ('.claude-plugin/plugin.json', '.codex-plugin/plugin.json'))
-    assert claude['version'] == codex['version']
+    versions = {json.loads((ROOT / folder / 'plugin.json').read_text(encoding='utf-8'))['version']
+                for folder in ('.claude-plugin', '.codex-plugin', '.cursor-plugin')}
+    assert len(versions) == 1
     skill = (ROOT / 'skills/watch/SKILL.md').read_text(encoding='utf-8')
     version = re.search(r'^  version: "([^"]+)"', skill, re.M).group(1)
     assert f'- Version: {version}\n' in (ROOT / 'UPSTREAM.md').read_text(encoding='utf-8')

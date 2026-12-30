@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 const root = dirname(fileURLToPath(import.meta.url));
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 
+const validName = (name) => typeof name === "string" && /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(name);
+
 export function problems(base = root) {
   const catalog = readJson(join(base, ".agents/plugins/marketplace.json"));
   const found = [];
@@ -30,33 +32,41 @@ export function problems(base = root) {
       }
     }
   }
-  found.push(...claudeProblems(base));
+  found.push(...manifestProblems(base, "Claude", ".claude-plugin"), ...manifestProblems(base, "Cursor", ".cursor-plugin"));
   return found;
 }
 
-// Claude Code catalog is optional: a repo with only Codex plugins has none.
-function claudeProblems(base) {
-  const catalogPath = join(base, ".claude-plugin/marketplace.json");
+// These catalogs are optional: a repo with only Codex plugins has none. Grok Bot reads the Cursor one.
+function manifestProblems(base, harness, folder) {
+  const catalogPath = join(base, folder, "marketplace.json");
   if (!existsSync(catalogPath)) return [];
   const found = [];
   const seen = new Set();
-  for (const entry of readJson(catalogPath).plugins) {
+  const catalog = readJson(catalogPath);
+  if (!validName(catalog.name)) found.push(`${folder}/marketplace.json: invalid name ${JSON.stringify(catalog.name)}`);
+  if (!catalog.owner?.name) found.push(`${folder}/marketplace.json: missing owner.name`);
+  for (const entry of catalog.plugins) {
     const { name } = entry;
-    if (seen.has(name)) found.push(`${name}: duplicate name in .claude-plugin/marketplace.json`);
+    if (!validName(name)) found.push(`${folder}/marketplace.json: invalid plugin name ${JSON.stringify(name)}`);
+    if (seen.has(name)) found.push(`${name}: duplicate name in ${folder}/marketplace.json`);
     seen.add(name);
     const pluginDir = join(base, entry.source);
-    const manifestPath = join(pluginDir, ".claude-plugin/plugin.json");
+    const manifestPath = join(pluginDir, folder, "plugin.json");
     if (!existsSync(manifestPath)) {
-      found.push(`${name}: missing .claude-plugin/plugin.json`);
+      found.push(`${name}: missing ${folder}/plugin.json`);
       continue;
     }
     const manifest = readJson(manifestPath);
-    if (manifest.name !== name) found.push(`${name}: Claude plugin.json name is ${JSON.stringify(manifest.name)}`);
+    if (manifest.name !== name) found.push(`${name}: ${harness} plugin.json name is ${JSON.stringify(manifest.name)}`);
     if (manifest.version !== entry.version) {
-      found.push(`${name}: version ${entry.version} in Claude marketplace.json, ${manifest.version} in Claude plugin.json`);
+      found.push(`${name}: version ${entry.version} in ${harness} marketplace.json, ${manifest.version} in ${harness} plugin.json`);
     }
-    if (typeof manifest.hooks === "string" && !existsSync(join(pluginDir, manifest.hooks))) {
-      found.push(`${name}: Claude hooks points to missing ${manifest.hooks}`);
+    for (const key of ["skills", "hooks"]) {
+      for (const path of [manifest[key]].flat()) {
+        if (typeof path === "string" && !existsSync(join(pluginDir, path))) {
+          found.push(`${name}: ${harness} ${key} points to missing ${path}`);
+        }
+      }
     }
   }
   return found;
