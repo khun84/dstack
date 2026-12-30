@@ -18,11 +18,13 @@ def test_frontmatter_uses_only_agent_skills_keys():
     assert keys <= {'name', 'description', 'license', 'allowed-tools', 'metadata', 'compatibility'}
 
 
-def test_release_versions_match_canonical_skill():
-    skill = ROOT / 'skills/watch/SKILL.md'
-    version = re.search(r'^  version: "([^"]+)"', skill.read_text(encoding='utf-8'), re.M).group(1)
-    for relative in ('.claude-plugin/plugin.json', '.codex-plugin/plugin.json'):
-        assert json.loads((ROOT / relative).read_text(encoding='utf-8'))['version'] == version
+def test_plugin_versions_match_and_skill_keeps_the_upstream_version():
+    claude, codex = (json.loads((ROOT / relative).read_text(encoding='utf-8'))
+                     for relative in ('.claude-plugin/plugin.json', '.codex-plugin/plugin.json'))
+    assert claude['version'] == codex['version']
+    skill = (ROOT / 'skills/watch/SKILL.md').read_text(encoding='utf-8')
+    version = re.search(r'^  version: "([^"]+)"', skill, re.M).group(1)
+    assert f'- Version: {version}\n' in (ROOT / 'UPSTREAM.md').read_text(encoding='utf-8')
     assert json.loads((ROOT / '.codex-plugin/plugin.json').read_text(encoding='utf-8'))['skills'] == './skills/'
     assert not (ROOT / 'commands').exists()
 

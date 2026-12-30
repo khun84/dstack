@@ -17,12 +17,12 @@ from pathlib import Path
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.insert(0, str(SCRIPT_DIR))
 
-from config import ConfigError, frame_cap, get_config, load_gemini_key, resolve_engine  # noqa: E402
+from config import ConfigError, frame_cap, get_config, load_gemini_key, load_ilmu, resolve_engine  # noqa: E402
 import gemini  # noqa: E402
 from download import download, fetch_captions, is_url, auth_args  # noqa: E402
 from frames import MAX_FPS, auto_fps, auto_fps_focus, extract_at_timestamps, extract_keyframes, extract_scene_or_uniform, format_time, get_metadata, merge_frames, parse_time, parse_timestamps, validate_controls  # noqa: E402
 from transcribe import filter_range, format_transcript, parse_vtt  # noqa: E402
-from whisper import load_api_key, transcribe_video  # noqa: E402
+from whisper import ILMU_RAW_DIR, load_api_key, transcribe_video  # noqa: E402
 from runtime import configure_stdio  # noqa: E402
 
 
@@ -31,9 +31,24 @@ LOCAL_ONLY_FLAGS = (("--detail", "detail"), ("--fps", "fps"), ("--max-frames", "
 
 
 def run_gemini(args, config, key, start_sec, end_sec, auth) -> int:
-    """Google watches the video. No captions, frames, or Whisper; no fallback on failure."""
+    """Google watches the video. No captions, frames, or Whisper; no fallback on failure.
+
+    Args:
+      args: Parsed command line from :func:`main`. Local-only flags that are set
+        are listed in the report as ignored.
+      config: Settings from ``config.get_config``.
+      key: Gemini API key from ``config.load_gemini_key``.
+      start_sec: Range start in source seconds, or ``None`` for the beginning.
+      end_sec: Range end in source seconds, or ``None`` for the end.
+      auth: Cookie options for ``download``: ``cookies_file`` and
+        ``cookies_from_browser``, each a ``str`` or ``None``.
+
+    Returns:
+      The exit code: ``0`` when Gemini answered, else ``1``.
+    """
     ignored = [flag for flag, name in LOCAL_ONLY_FLAGS if getattr(args, name) is not None]
-    ignored += [flag for flag, on in (("--no-whisper", args.no_whisper), ("--no-dedup", args.no_dedup)) if on]
+    ignored += [flag for flag, on in (("--no-whisper", args.no_whisper), ("--no-captions", args.no_captions),
+                                      ("--no-dedup", args.no_dedup)) if on]
     clip = (start_sec, end_sec) if start_sec is not None or end_sec is not None else None
     uploaded, warning, result, error, sent, work = None, None, None, None, "URL sent to Google", None
     try:
@@ -92,6 +107,17 @@ def run_gemini(args, config, key, start_sec, end_sec, auth) -> int:
 
 
 def main() -> int:
+    """Run the command line and print the report to stdout.
+
+    Returns:
+      The exit code: ``1`` when errors left no frames and no transcript, else
+      ``0``. A report with partial evidence also returns ``0``.
+
+    Raises:
+      ConfigError: A setting is invalid, or ``--whisper ilmu`` has no usable URL
+        or key. This is raised before any network work.
+      SystemExit: An option is invalid.
+    """
     ap = argparse.ArgumentParser(
         prog="watch",
         description="Download a video, extract auto-scaled frames, and surface the transcript.",
@@ -125,9 +151,15 @@ def main() -> int:
     )
     ap.add_argument(
         "--whisper",
-        choices=["groq", "openai", "whisperx"],
+        choices=["groq", "openai", "whisperx", "ilmu"],
         default=None,
-        help="Select the fallback backend for this run; native captions still come first.",
+        help="Select the fallback backend for this run; native captions still come first "
+             "unless --no-captions is set.",
+    )
+    ap.add_argument(
+        "--no-captions",
+        action="store_true",
+        help="Skip platform captions and always use the speech backend. Metadata is still fetched.",
     )
     ap.add_argument(
         "--no-dedup",
@@ -147,6 +179,8 @@ def main() -> int:
     args = ap.parse_args()
     if args.no_whisper and args.whisper:
         ap.error("--no-whisper conflicts with --whisper")
+    if args.no_whisper and args.no_captions:
+        ap.error("--no-whisper conflicts with --no-captions")
 
     config = get_config(backend_override="none" if args.no_whisper else args.whisper)
     detail = args.detail or config["detail"]
@@ -164,6 +198,8 @@ def main() -> int:
     gemini_key = load_gemini_key()
     if resolve_engine(args.engine or config["engine"], bool(gemini_key)) == "gemini":
         return run_gemini(args, config, gemini_key, start_sec, end_sec, auth)
+    if args.whisper == "ilmu":
+        load_ilmu()  # Report a bad explicit choice before any network work.
 
     parent = Path(args.out_dir).expanduser().resolve() if args.out_dir else None
     if parent:
@@ -182,7 +218,8 @@ def main() -> int:
 
     if url_source:
         print("[watch] checking metadata/captions via yt-dlp…", file=sys.stderr)
-        dl = fetch_captions(args.source, work / "download", sub_lang=args.sub_lang or config["sub_lang"], **auth)
+        dl = fetch_captions(args.source, work / "download", sub_lang=args.sub_lang or config["sub_lang"],
+                            captions=not args.no_captions, **auth)
         errors.extend(dl.get("errors", []))
         if dl.get("subtitle_path"):
             try:
@@ -265,7 +302,7 @@ def main() -> int:
 
     transcript_state = "missing"
     if not track_available and backend_choice != "none" and video_path and meta.get("has_audio"):
-        backend, api_key = ("whisperx", None) if backend_choice == "whisperx" else load_api_key(None if backend_choice == "auto" else backend_choice)
+        backend, api_key = (backend_choice, None) if backend_choice in ("whisperx", "ilmu") else load_api_key(None if backend_choice == "auto" else backend_choice)
         if backend:
             try:
                 all_segments, used_backend = transcribe_video(video_path, work / "audio.mp3", backend=backend, api_key=api_key)
@@ -275,6 +312,8 @@ def main() -> int:
                 if used_backend == "whisperx":
                     language = config["whisperx_language"] or "auto (unverified)"
                     transcript_source = f"whisper (whisperx {config['whisperx_model']}, language {language})"
+                elif used_backend == "ilmu":
+                    transcript_source = f"ilmu ({config['ilmu_model']})"
                 else:
                     transcript_source = f"whisper ({used_backend})"
             except SystemExit as exc:
@@ -289,6 +328,8 @@ def main() -> int:
 
     transcript_segments = filter_range(all_segments, start_sec, end_sec) if focused else all_segments
     transcript_text = format_transcript(transcript_segments)
+    untimed = any(not seg.get("timed", True) for seg in transcript_segments)
+    raw_responses = sorted((work / ILMU_RAW_DIR).glob("*.json"))
     if track_available:
         transcript_state = "available" if transcript_segments else ("no speech in selected range" if focused and all_segments else "no speech")
     for error in errors:
@@ -342,7 +383,9 @@ def main() -> int:
         )
     if frames:
         print(f"- **Frame size:** max {args.resolution}px wide, max 1998px tall")
-    if transcript_segments:
+    if untimed:
+        print(f"- **Transcript:** text without speech timestamps (via {transcript_source})")
+    elif transcript_segments:
         in_range = " in range" if focused else ""
         print(
             f"- **Transcript:** {len(transcript_segments)} segments{in_range} "
@@ -355,6 +398,10 @@ def main() -> int:
         for gap in gaps:
             end = gap["end"] if gap["end"] is not None else full_duration
             print(f"  - {format_time(gap['start'])} → {format_time(end)}")
+    if raw_responses:
+        print("- **Raw ILMU responses:**")
+        for path in raw_responses:
+            print(f"  - `{path}`")
 
     if detail == "token-burner" and len(frames) > 250:
         print()
@@ -397,7 +444,14 @@ def main() -> int:
     print()
     if transcript_text:
         label = transcript_source or "captions"
-        if focused:
+        if untimed:
+            print(f"_Source: {label}. There are no speech timestamps: an audio span below is the part of the "
+                  "source that was uploaded, not the time of a sentence._")
+            if focused:
+                print()
+                print(f"_The untimed text could not be cut to {format_time(effective_start)} → "
+                      f"{format_time(effective_end)}. It can include speech from outside that range._")
+        elif focused:
             print(f"_Source: {label}. Filtered to {format_time(effective_start)} → {format_time(effective_end)}:_")
         else:
             print(f"_Source: {label}._")

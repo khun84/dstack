@@ -17,4 +17,16 @@
 
 ## Local changes
 
-None.
+- New speech backend `ilmu` in `config.py`, `whisper.py`, `transcribe.py`, `setup.py`, and `watch.py`. Text without real timing is marked `timed: False`, and the report prints it without a timestamp.
+- New flag `watch.py --no-captions`.
+- For every cloud speech backend, the key is not sent on a redirect and is removed from error text.
+- `SKILL.md` documents the points above. Its `metadata.version` stays at the upstream version.
+- `tests/test_ilmu.py` is new. `tests/conftest.py` also clears `ILMU_API_KEY`. The version test in `tests/test_packaging.py` compares the two plugin manifests with each other, and `SKILL.md` with this file, because this plugin has its own version.
+
+## Test
+
+In `plugins/watch`, with ffmpeg installed:
+
+```bash
+uvx --python 3.12 --with 'yt-dlp[default]' pytest -q -p no:cacheprovider
+```

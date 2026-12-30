@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Transcribe a video via local WhisperX or the Groq/OpenAI Whisper APIs.
+"""Transcribe a video via local WhisperX, the Groq/OpenAI Whisper APIs, or ILMU ASR.
 
 Strategy: extract audio (mono 16kHz mp3, tiny payload), upload to whichever
 API has a key. Returns segments in the same shape as transcribe.parse_vtt so
@@ -23,9 +23,9 @@ import uuid
 from pathlib import Path
 from urllib.request import Request, urlopen
 
-from config import load_api_key, ConfigError
+from config import load_api_key, load_ilmu, get_config, ConfigError
 from runtime import configure_stdio, run_text
-from transcribe import Segments, normalize_segments
+from transcribe import Segments, normalize_ilmu, normalize_segments
 
 
 GROQ_ENDPOINT = "https://api.groq.com/openai/v1/audio/transcriptions"
@@ -33,6 +33,10 @@ GROQ_MODEL = "whisper-large-v3"
 
 OPENAI_ENDPOINT = "https://api.openai.com/v1/audio/transcriptions"
 OPENAI_MODEL = "whisper-1"
+
+WHISPER_OPTIONS = {"response_format": "verbose_json", "temperature": "0"}
+ILMU_OPTIONS = {"response_format": "json"}
+ILMU_RAW_DIR = "ilmu-raw"
 
 # Both Groq's free tier and OpenAI whisper-1 cap uploads at 25 MB. We target a
 # margin under that so multipart framing overhead never pushes a chunk over.
@@ -174,19 +178,44 @@ MAX_429_RETRIES = 2
 RETRY_BASE_DELAY = 2.0
 
 
-def _post_whisper(endpoint: str, api_key: str, model: str, audio_path: Path) -> dict:
+def _post_whisper(
+    endpoint: str,
+    api_key: str,
+    model: str,
+    audio_path: Path,
+    *,
+    options: dict[str, str] = WHISPER_OPTIONS,
+    service: str = "Whisper",
+    raw_path: Path | None = None,
+) -> dict:
+    """Upload one audio file to a Whisper-style API, with bounded retries.
+
+    Args:
+      endpoint: Full transcription URL. Only this URL is called, on every attempt.
+      api_key: Bearer token for that endpoint. It is not sent on a redirect and
+        is removed from error text.
+      model: Model name as the provider spells it.
+      audio_path: File to upload, at most ``MAX_UPLOAD_BYTES`` bytes.
+      options: Extra form fields besides ``model`` and ``file``, as field name to
+        value: ``WHISPER_OPTIONS`` or ``ILMU_OPTIONS``.
+      service: Name that error and progress messages use for the provider.
+      raw_path: Where to save the body of the successful response, byte for
+        byte and before it is parsed. ``None`` saves nothing. Error bodies are
+        never saved.
+
+    Returns:
+      The decoded JSON body. Its shape is not checked here.
+
+    Raises:
+      SystemExit: The file is too large, the request failed after its retries,
+        or the body is not JSON.
+    """
     if audio_path.stat().st_size > MAX_UPLOAD_BYTES:
         raise SystemExit("Audio file exceeds the 24,000,000-byte upload budget; split it before upload.")
-    fields = {
-        "model": model,
-        "response_format": "verbose_json",
-        "temperature": "0",
-    }
-    body, boundary = _build_multipart(fields, audio_path)
+    body, boundary = _build_multipart({"model": model, **options}, audio_path)
     if len(body) > MAX_MULTIPART_BYTES:
         raise SystemExit("Multipart request exceeds the 25,000,000-byte limit.")
     headers = {
-        "Authorization": f"Bearer {api_key}",
         "Content-Type": f"multipart/form-data; boundary={boundary}",
         # Groq sits behind Cloudflare — the default `Python-urllib/3.x` UA
         # trips WAF rule 1010 (403) before auth even runs. Any non-default
@@ -201,28 +230,29 @@ def _post_whisper(endpoint: str, api_key: str, model: str, audio_path: Path) -> 
 
     for attempt in range(MAX_ATTEMPTS):
         request = Request(endpoint, data=body, headers=headers, method="POST")
+        request.add_unredirected_header("Authorization", f"Bearer {api_key}")
         try:
             with urlopen(request, timeout=300, context=context) as response:
-                payload = response.read().decode("utf-8", errors="replace")
+                raw = response.read()
         except urllib.error.HTTPError as exc:
-            detail = _read_error_body(exc)
+            detail = _read_error_body(exc, api_key)
             last_exc, last_detail = exc, detail
 
             # 4xx other than 429 are client errors — no retry will fix them.
             if 400 <= exc.code < 500 and exc.code != 429:
-                raise SystemExit(f"Whisper request failed: {exc}{detail}")
+                raise SystemExit(f"{service} request failed: {exc}{detail}")
 
             if exc.code == 429:
                 rate_limit_hits += 1
                 if rate_limit_hits >= MAX_429_RETRIES:
-                    raise SystemExit(f"Whisper request failed: {exc}{detail}")
+                    raise SystemExit(f"{service} request failed: {exc}{detail}")
                 delay = _retry_after(exc) or RETRY_BASE_DELAY * (2 ** attempt) + 1
             else:
                 delay = RETRY_BASE_DELAY * (2 ** attempt)
 
             if attempt < MAX_ATTEMPTS - 1:
                 print(
-                    f"[watch] whisper HTTP {exc.code} — retrying in {delay:.1f}s "
+                    f"[watch] {service.lower()} HTTP {exc.code} — retrying in {delay:.1f}s "
                     f"(attempt {attempt + 2}/{MAX_ATTEMPTS})",
                     file=sys.stderr,
                 )
@@ -233,24 +263,38 @@ def _post_whisper(endpoint: str, api_key: str, model: str, audio_path: Path) -> 
             if attempt < MAX_ATTEMPTS - 1:
                 delay = RETRY_BASE_DELAY * (attempt + 1)
                 print(
-                    f"[watch] whisper network error ({type(exc).__name__}: {exc}) — "
+                    f"[watch] {service.lower()} network error ({type(exc).__name__}: {exc}) — "
                     f"retrying in {delay:.1f}s (attempt {attempt + 2}/{MAX_ATTEMPTS})",
                     file=sys.stderr,
                 )
                 time.sleep(delay)
             continue
 
+        if raw_path is not None:
+            raw_path.parent.mkdir(parents=True, exist_ok=True)
+            raw_path.write_bytes(raw)
         try:
-            return json.loads(payload)
+            return json.loads(raw.decode("utf-8", errors="replace"))
         except json.JSONDecodeError as exc:
-            raise SystemExit(f"Whisper returned non-JSON response: {exc}")
+            raise SystemExit(f"{service} returned non-JSON response: {exc}")
 
     raise SystemExit(
-        f"Whisper request failed after {MAX_ATTEMPTS} attempts: {last_exc}{last_detail}"
+        f"{service} request failed after {MAX_ATTEMPTS} attempts: {last_exc}{last_detail}"
     )
 
 
-def _read_error_body(exc: urllib.error.HTTPError) -> str:
+def _read_error_body(exc: urllib.error.HTTPError, api_key: str) -> str:
+    """Return the start of an HTTP error body, for an error message.
+
+    Args:
+      exc: The error that ``urlopen`` raised; its body is read once.
+      api_key: The key sent with the request. A provider may repeat it in the
+        body, so each copy becomes ``[key]``.
+
+    Returns:
+      ``" — "`` plus at most 400 characters, or ``""`` when there is no
+      readable body.
+    """
     try:
         body = exc.read()
     except Exception:
@@ -258,7 +302,7 @@ def _read_error_body(exc: urllib.error.HTTPError) -> str:
     if not body:
         return ""
     try:
-        return f" — {body.decode('utf-8', errors='replace')[:400]}"
+        return f" — {body.decode('utf-8', errors='replace').replace(api_key, '[key]')[:400]}"
     except Exception:
         return ""
 
@@ -278,14 +322,24 @@ def shift_segments(segments: list[dict], offset_seconds: float) -> list[dict]:
 
     Each chunk is transcribed in isolation, so Whisper returns 0-based timestamps
     per chunk; shifting by the chunk's offset stitches them into source time.
+
+    Args:
+      segments: ``{"start", "end", "text"}`` dicts with times in seconds from the
+        start of the chunk. Other keys, such as ``"timed"``, are kept.
+      offset_seconds: Where the chunk starts in the source audio, in seconds,
+        from :func:`plan_chunks`.
+
+    Returns:
+      New dicts with times rounded to 0.01 s, or the same list when the offset
+      is ``0``. The input is never mutated.
     """
     if offset_seconds == 0:
         return segments
     return [
         {
+            **seg,
             "start": round(seg["start"] + offset_seconds, 2),
             "end": round(seg["end"] + offset_seconds, 2),
-            "text": seg["text"],
         }
         for seg in segments
     ]
@@ -301,11 +355,27 @@ def _segments_from_response(data: dict) -> list[dict]:
 def transcribe_chunks(
     chunks: list[tuple[Path, float]],
     transcribe_one,
+    service: str = "Whisper",
 ) -> list[dict]:
     """Transcribe each chunk, shift its segments by the chunk offset, concatenate.
 
     A chunk that fails after its own retries is logged and skipped so one bad
     slice doesn't discard the whole transcript. Raises only if every chunk fails.
+
+    Args:
+      chunks: ``(path, offset)`` pairs from :func:`split_audio`: a chunk's audio
+        file, and where it starts in the source audio, in seconds.
+      transcribe_one: Function that takes one chunk path and returns its
+        segments, with times from the start of that chunk. It raises
+        ``SystemExit`` when the chunk fails.
+      service: Provider name for the error message.
+
+    Returns:
+      A ``Segments`` list in source time. ``gaps`` has one ``{"start", "end"}``
+      in source seconds per failed chunk; ``end`` is ``None`` for the last chunk.
+
+    Raises:
+      SystemExit: Every chunk failed.
     """
     segments = Segments()
     failures = 0
@@ -328,7 +398,7 @@ def transcribe_chunks(
         )
 
     if failures == len(chunks):
-        raise SystemExit("Whisper failed on every audio chunk")
+        raise SystemExit(f"{service} failed on every audio chunk")
     segments.no_speech = not segments and not failures
     return segments
 
@@ -344,6 +414,31 @@ def _transcribe_file(backend: str, api_key: str, audio_path: Path) -> list[dict]
     return _segments_from_response(response)
 
 
+def _transcribe_ilmu(ilmu: tuple[str, str, str], audio_path: Path, raw_dir: Path) -> Segments:
+    """Upload one audio file to ILMU and return its 0-based segments.
+
+    Args:
+      ilmu: ``(endpoint, model, api_key)`` from :func:`config.load_ilmu`.
+      audio_path: The audio file or chunk to upload.
+      raw_dir: Directory for the raw response, saved as ``<audio stem>.json``.
+
+    Returns:
+      Segments from :func:`transcribe.normalize_ilmu`, with times in seconds
+      from the start of ``audio_path``.
+
+    Raises:
+      SystemExit: The request failed or the response is malformed.
+    """
+    endpoint, model, api_key = ilmu
+    duration = audio_duration(audio_path)
+    response = _post_whisper(endpoint, api_key, model, audio_path, options=ILMU_OPTIONS,
+                             service="ILMU", raw_path=raw_dir / f"{audio_path.stem}.json")
+    try:
+        return normalize_ilmu(response, duration)
+    except ValueError as exc:
+        raise SystemExit(f"ILMU returned a malformed response: {exc}") from None
+
+
 def transcribe_video(
     video_path: str,
     audio_out: Path,
@@ -352,7 +447,22 @@ def transcribe_video(
 ) -> tuple[list[dict], str]:
     """Run the full flow: extract audio → upload → parse segments.
 
-    Returns (segments, backend_used). Raises SystemExit on any failure.
+    Args:
+      video_path: Local media file with an audio stream.
+      audio_out: Path for the extracted mp3. Chunks and the raw ILMU responses
+        (``ILMU_RAW_DIR``) are written next to it.
+      backend: ``"groq"``, ``"openai"``, ``"whisperx"``, or ``"ilmu"``. ``None``
+        picks Groq, then OpenAI, by available key; it never picks ILMU.
+      api_key: Key for an explicit Groq or OpenAI backend. ``None`` looks it up.
+        The other backends do not accept one.
+
+    Returns:
+      ``(segments, backend_used)``. Segments are ``{"start", "end", "text"}``
+      dicts in source seconds, plus ``"timed": False`` where ILMU gave no speech
+      timestamps.
+
+    Raises:
+      SystemExit: Any failure. No other backend is tried.
     """
     if api_key is not None and backend is None:
         raise SystemExit("An API key requires an explicit groq or openai backend.")
@@ -362,14 +472,22 @@ def transcribe_video(
         from local_whisperx import transcribe_audio
         segments = transcribe_audio(extract_audio(video_path, audio_out))
         return segments, "whisperx"
-    if backend not in (None, "groq", "openai"):
+    ilmu = None
+    if backend == "ilmu":
+        if api_key is not None:
+            raise SystemExit("ILMU reads its key from ILMU_API_KEY only.")
+        try:
+            ilmu = load_ilmu()
+        except ConfigError as exc:
+            raise SystemExit(str(exc)) from None
+    elif backend not in (None, "groq", "openai"):
         raise SystemExit("Unknown transcription backend.")
-    if backend is None or api_key is None:
+    elif backend is None or api_key is None:
         detected_backend, detected_key = load_api_key(preferred=backend)
         backend = backend or detected_backend
         api_key = api_key or detected_key
 
-    if not backend or not api_key:
+    if not ilmu and (not backend or not api_key):
         setup_py = Path(__file__).resolve().parent / "setup.py"
         raise SystemExit(
             "No Whisper API key available. Set GROQ_API_KEY (preferred) or OPENAI_API_KEY "
@@ -377,16 +495,19 @@ def transcribe_video(
             f"Run `python3 {setup_py}` to configure."
         )
 
-    print(f"[watch] extracting audio for Whisper ({backend})…", file=sys.stderr)
+    service = "ILMU" if ilmu else "Whisper"
+    print(f"[watch] extracting audio for {service} ({backend})…", file=sys.stderr)
     audio_path = extract_audio(video_path, audio_out)
     audio_bytes = audio_path.stat().st_size
 
     def transcribe_one(path: Path) -> list[dict]:
+        if ilmu:
+            return _transcribe_ilmu(ilmu, path, audio_out.parent / ILMU_RAW_DIR)
         return _transcribe_file(backend, api_key, path)
 
     if audio_bytes <= MAX_UPLOAD_BYTES:
         print(
-            f"[watch] audio: {audio_bytes / 1024:.0f} kB — uploading to {backend} Whisper…",
+            f"[watch] audio: {audio_bytes / 1024:.0f} kB — uploading to {service if ilmu else f'{backend} Whisper'}…",
             file=sys.stderr,
         )
         segments = transcribe_one(audio_path)
@@ -401,10 +522,10 @@ def transcribe_video(
         chunks = split_audio(audio_path, audio_out.parent / "chunks", plan)
         if any(path.stat().st_size > MAX_UPLOAD_BYTES for path, _ in chunks):
             raise SystemExit("A split audio chunk exceeds the upload budget; no chunks were uploaded.")
-        segments = transcribe_chunks(chunks, transcribe_one)
+        segments = transcribe_chunks(chunks, transcribe_one, service)
 
     if not segments:
-        print("[watch] Whisper detected no speech", file=sys.stderr)
+        print(f"[watch] {service} detected no speech", file=sys.stderr)
 
     print(f"[watch] transcribed {len(segments)} segments via {backend}", file=sys.stderr)
     return segments, backend
@@ -416,10 +537,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Transcribe local media with the selected Whisper backend.")
     parser.add_argument("video")
     parser.add_argument("audio_out", nargs="?", default="audio.mp3", type=Path)
-    parser.add_argument("--backend", choices=["groq", "openai", "whisperx"])
+    parser.add_argument("--backend", choices=["groq", "openai", "whisperx", "ilmu"])
     args = parser.parse_args()
     try:
-        segments, backend = transcribe_video(args.video, Path(args.audio_out), backend=args.backend)
+        saved_ilmu = args.backend is None and get_config()["whisper_backend"] == "ilmu"
+        segments, backend = transcribe_video(args.video, Path(args.audio_out),
+                                             backend="ilmu" if saved_ilmu else args.backend)
     except ConfigError as exc:
         raise SystemExit(str(exc)) from None
     print(json.dumps({"backend": backend, "segments": segments}, indent=2))

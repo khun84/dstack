@@ -45,6 +45,47 @@ def normalize_segments(data: object) -> Segments:
     return out
 
 
+def normalize_ilmu(data: object, duration: float) -> Segments:
+    """Turn one ILMU transcription response into segments.
+
+    ILMU returns either plain text or one segment that covers the whole file, so
+    neither carries a speech timestamp. Both become one untimed segment.
+
+    Args:
+      data: Decoded JSON body from ``whisper._post_whisper``. Used keys are
+        ``"text"`` (``str``) and ``"segments"`` (a list of ``start``/``end``/
+        ``text`` dicts).
+      duration: Length in seconds of the audio file that was uploaded, from
+        ``whisper.audio_duration``.
+
+    Returns:
+      One of three results. Two or more segments are returned timed, exactly as
+      :func:`normalize_segments` does. Text without real timing is one segment
+      ``{"start": 0.0, "end": duration, "text": ..., "timed": False}``, where
+      start and end are the span of the audio file, not times of speech. Blank
+      text is an empty list with ``no_speech`` set.
+
+    Raises:
+      ValueError: The body has neither text nor segments, or one of several
+        segments is invalid.
+    """
+    if not isinstance(data, dict):
+        raise ValueError('expected a JSON object')
+    text, segments = data.get('text'), data.get('segments')
+    if isinstance(segments, list):
+        if len(segments) > 1:
+            return normalize_segments(data)
+        if not text:
+            only = segments[0] if segments else {'text': ''}
+            text = only.get('text') if isinstance(only, dict) else None
+    if not isinstance(text, str):
+        raise ValueError('expected text or a segments array')
+    text = text.strip()
+    if not text:
+        return Segments(no_speech=True)
+    return Segments([{'start': 0.0, 'end': round(duration, 2), 'text': text, 'timed': False}])
+
+
 def _seconds(stamp: str) -> float:
     return sum(float(part) * 60 ** i for i, part in enumerate(reversed(stamp.replace(',', '.').split(':'))))
 
@@ -103,7 +144,24 @@ def filter_range(segments: list[dict], start_seconds: float | None, end_seconds:
 
 
 def format_transcript(segments: list[dict]) -> str:
-    return '\n'.join(f"[{int(s['start']) // 60:02d}:{int(s['start']) % 60:02d}] {s['text']}" for s in segments)
+    """Render segments as transcript lines for the report.
+
+    Args:
+      segments: ``{"start", "end", "text"}`` dicts with times in source seconds.
+        ``"timed": False`` marks text whose start and end are only the span of
+        the uploaded audio; a missing key means the times are real.
+
+    Returns:
+      One ``[MM:SS] text`` line per timed segment. An untimed segment gets a
+      line with its audio span that says it has no speech timestamps, then its
+      text on the next line. Empty string for no segments.
+    """
+    def stamp(seconds):
+        return f'{int(seconds) // 60:02d}:{int(seconds) % 60:02d}'
+    return '\n'.join(
+        f"[{stamp(s['start'])}] {s['text']}" if s.get('timed', True) else
+        f"Audio span {stamp(s['start'])} → {stamp(s['end'])}, no speech timestamps:\n{s['text']}"
+        for s in segments)
 
 
 if __name__ == '__main__':

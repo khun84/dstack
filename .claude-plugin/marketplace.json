@@ -20,6 +20,13 @@
       "description": "Share memory across machines and harnesses through a self-hosted Mem0.",
       "version": "0.2.2",
       "category": "productivity"
+    },
+    {
+      "name": "watch",
+      "source": "./plugins/watch",
+      "description": "Watch a video link or file: frames, a transcript, and a checked summary with one image.",
+      "version": "0.1.0",
+      "category": "productivity"
     }
   ]
 }

@@ -131,7 +131,27 @@ def select_caption(info: dict, language: str = 'auto') -> dict | None:
     return None
 
 
-def fetch_captions(url: str, out_dir: Path, *, sub_lang='auto', cookies_file=None, cookies_from_browser=None) -> dict:
+def fetch_captions(url: str, out_dir: Path, *, sub_lang='auto', cookies_file=None, cookies_from_browser=None,
+                   captions: bool = True) -> dict:
+    """Fetch a video's metadata and at most one caption track, without the media.
+
+    Args:
+      url: Video page URL, already checked by :func:`is_url`.
+      out_dir: Parent directory; a new ``run-*`` directory is made inside it.
+      sub_lang: Exact caption language code, or ``'auto'`` for the original one.
+      cookies_file: Path of a cookie jar, or ``None``. yt-dlp may update it.
+      cookies_from_browser: yt-dlp browser selector, or ``None``. Give at most
+        one of the two cookie options.
+      captions: ``False`` fetches metadata only and leaves ``subtitle_path`` and
+        ``caption_track`` as ``None``.
+
+    Returns:
+      The context that :func:`download_url` accepts. ``info`` holds the title,
+      uploader, duration in seconds, and URL. ``run_dir`` and ``info_path`` are
+      paths as ``str``. ``subtitle_path`` is a VTT path, or ``None`` when there
+      is no track. ``caption_track`` describes the selected track. ``errors``
+      lists failure messages; a yt-dlp failure is reported there, not raised.
+    """
     auth = auth_args(cookies_file, cookies_from_browser)
     run = _new_run(out_dir)
     info_path = run / 'video.info.json'
@@ -141,7 +161,7 @@ def fetch_captions(url: str, out_dir: Path, *, sub_lang='auto', cookies_file=Non
         _run([*_common(run, auth), '--skip-download', '--write-info-json', '--no-write-subs', '--no-write-auto-subs', '--', url])
         info = _read_metadata(info_path)
         result.update(info=_summary(info, url), info_path=str(info_path))
-        track = select_caption(info, sub_lang)
+        track = select_caption(info, sub_lang) if captions else None
         if not track:
             return result
         result['caption_track'] = track
