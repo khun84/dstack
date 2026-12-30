@@ -82,7 +82,7 @@ Save it as `OUT_DIR/summary.md`.
 
 Use the host's image tool. In Codex this is the `imagegen` skill. Make one portrait image that reads well on a phone: one title, at most five short points, and a footer.
 
-Give the tool the exact words for the title, each point, and the footer, all in the user's language. Keep only official names and document names in their original language. Use only `confirmed` and `corrected` facts, plus opinions that are labelled as the video's view. Put the limit on who it applies to near the top. Put the source and date in the footer. Do not draw real people from the video, religious symbols, or agency logos.
+Give the tool the exact words for the title, each point, and the footer, all in the user's language. Keep only official names and document names in their original language. Use only `confirmed` and `corrected` facts, plus opinions that are labelled as the video's view. The title gives the video's main question or its answer. Transcription mistakes belong in the text, not in the image. Put the limit on who it applies to near the top. Put the source and date in the footer. Do not draw real people from the video, religious symbols, or agency logos.
 
 Open the finished image. Compare every word and number with `facts.md`. Short text can change a rule, so also check who each line is about, and if a limit covers the whole amount or only the part above it. If one is wrong or unreadable, make the image again with less text. If the host has no image tool, deliver the text and say that there is no image.
 
