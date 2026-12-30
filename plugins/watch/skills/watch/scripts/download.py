@@ -26,7 +26,24 @@ def resolve_local(path: str) -> dict:
     return {'video_path': str(p), 'subtitle_path': None, 'info': {'title': p.name, 'url': str(p)}, 'downloaded': False}
 
 
-def auth_args(cookies_file=None, cookies_from_browser=None) -> list[str]:
+def auth_args(cookies_file=None, cookies_from_browser=None, no_cookies: bool = False) -> list[str]:
+    """Build the yt-dlp cookie options that every request of a run shares.
+
+    Args:
+      cookies_file: Path of a cookie jar, or ``None``/``''`` for none.
+      cookies_from_browser: yt-dlp browser selector, or ``None``/``''`` for none.
+      no_cookies: ``True`` for an anonymous run. It ignores both other arguments
+        and also overrides cookie options in yt-dlp's own config.
+
+    Returns:
+      Command-line arguments. An empty list means that yt-dlp's own config
+      decides, so such a run can still use cookies.
+
+    Raises:
+      SystemExit: Both cookie sources are set and ``no_cookies`` is ``False``.
+    """
+    if no_cookies:
+        return ['--no-cookies', '--no-cookies-from-browser']
     if cookies_file and cookies_from_browser:
         raise SystemExit('Choose either --cookies or --cookies-from-browser, not both.')
     if cookies_from_browser:
@@ -132,7 +149,7 @@ def select_caption(info: dict, language: str = 'auto') -> dict | None:
 
 
 def fetch_captions(url: str, out_dir: Path, *, sub_lang='auto', cookies_file=None, cookies_from_browser=None,
-                   captions: bool = True) -> dict:
+                   no_cookies: bool = False, captions: bool = True) -> dict:
     """Fetch a video's metadata and at most one caption track, without the media.
 
     Args:
@@ -142,6 +159,7 @@ def fetch_captions(url: str, out_dir: Path, *, sub_lang='auto', cookies_file=Non
       cookies_file: Path of a cookie jar, or ``None``. yt-dlp may update it.
       cookies_from_browser: yt-dlp browser selector, or ``None``. Give at most
         one of the two cookie options.
+      no_cookies: ``True`` sends no cookies; see :func:`auth_args`.
       captions: ``False`` fetches metadata only and leaves ``subtitle_path`` and
         ``caption_track`` as ``None``.
 
@@ -152,7 +170,7 @@ def fetch_captions(url: str, out_dir: Path, *, sub_lang='auto', cookies_file=Non
       is no track. ``caption_track`` describes the selected track. ``errors``
       lists failure messages; a yt-dlp failure is reported there, not raised.
     """
-    auth = auth_args(cookies_file, cookies_from_browser)
+    auth = auth_args(cookies_file, cookies_from_browser, no_cookies)
     run = _new_run(out_dir)
     info_path = run / 'video.info.json'
     result = {'video_path': None, 'subtitle_path': None, 'info': {'url': url}, 'downloaded': False,
@@ -183,8 +201,30 @@ def fetch_captions(url: str, out_dir: Path, *, sub_lang='auto', cookies_file=Non
 
 
 def download_url(url: str, out_dir: Path, audio_only: bool = False, *, context=None,
-                 cookies_file=None, cookies_from_browser=None) -> dict:
-    auth = auth_args(cookies_file, cookies_from_browser)
+                 cookies_file=None, cookies_from_browser=None, no_cookies: bool = False) -> dict:
+    """Download one video, at most 720p where the site offers it.
+
+    Args:
+      url: Video page URL, already checked by :func:`is_url`.
+      out_dir: Parent directory; a new ``run-*`` directory is made inside it when
+        ``context`` has none.
+      audio_only: ``True`` downloads the best audio stream without pictures.
+      context: Result of :func:`fetch_captions` for the same URL, or ``None``.
+        Its metadata and run directory are used again.
+      cookies_file: Path of a cookie jar, or ``None``. yt-dlp may update it.
+      cookies_from_browser: yt-dlp browser selector, or ``None``. Give at most
+        one of the two cookie options.
+      no_cookies: ``True`` sends no cookies; see :func:`auth_args`.
+
+    Returns:
+      ``context`` plus ``video_path`` (absolute path as ``str``),
+      ``subtitle_path`` (``str`` or ``None``), ``info`` (title, uploader,
+      duration in seconds, URL), ``downloaded`` (``True``), and ``run_dir``.
+
+    Raises:
+      SystemExit: yt-dlp failed, or did not produce exactly one media file.
+    """
+    auth = auth_args(cookies_file, cookies_from_browser, no_cookies)
     context = context or {}
     run = Path(context['run_dir']) if context.get('run_dir') else _new_run(out_dir)
     record = run / 'final-path.jsonl'

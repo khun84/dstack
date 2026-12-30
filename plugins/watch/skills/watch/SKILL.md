@@ -121,6 +121,7 @@ python3 "${SKILL_DIR}/scripts/watch.py" "<URL-or-local-path>" --question "<the u
 | `--sub-lang CODE` | Select one exact caption language; default `auto` prefers original-language evidence |
 | `--cookies FILE` | Explicit cookie jar; yt-dlp may update it |
 | `--cookies-from-browser BROWSER` | Explicit browser selector, including a profile if supplied; conflicts with `--cookies` |
+| `--no-cookies` | Send no cookies: ignore the saved watch cookie settings and cookie options in yt-dlp's own config; conflicts with both options above |
 | `--out-dir DIR` | Create this run's disposable child directory inside DIR |
 
 Watch settings use CLI → environment → `~/.config/watch/.env` → defaults. Cookie options are opt-in and shared by metadata, caption, and media stages. If no watch cookie option is set, existing yt-dlp configuration remains active, including proxy/CA/auth settings. Do not inspect browser sessions automatically.

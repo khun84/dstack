@@ -41,7 +41,8 @@ def run_gemini(args, config, key, start_sec, end_sec, auth) -> int:
       start_sec: Range start in source seconds, or ``None`` for the beginning.
       end_sec: Range end in source seconds, or ``None`` for the end.
       auth: Cookie options for ``download``: ``cookies_file`` and
-        ``cookies_from_browser``, each a ``str`` or ``None``.
+        ``cookies_from_browser``, each a ``str`` or ``None``, and the ``bool``
+        ``no_cookies``.
 
     Returns:
       The exit code: ``0`` when Gemini answered, else ``1``.
@@ -171,6 +172,8 @@ def main() -> int:
     cookies = ap.add_mutually_exclusive_group()
     cookies.add_argument("--cookies", default=None, help="Explicit cookie file (yt-dlp may update this jar)")
     cookies.add_argument("--cookies-from-browser", default=None, help="Explicit yt-dlp browser selector")
+    cookies.add_argument("--no-cookies", action="store_true",
+                         help="Send no cookies: ignore saved watch cookie settings and yt-dlp's own cookie config.")
     ap.add_argument("--engine", choices=["auto", "gemini", "local"], default=None,
                     help="gemini: Google watches the video and answers (needs GEMINI_API_KEY). "
                          "local: frames + transcript on this machine. Default auto: gemini when a key exists.")
@@ -192,8 +195,8 @@ def main() -> int:
     backend_choice = "none" if args.no_whisper else args.whisper or config["whisper_backend"]
     cookies_file = args.cookies if args.cookies is not None else (None if args.cookies_from_browser else config["cookies_file"])
     cookies_browser = args.cookies_from_browser if args.cookies_from_browser is not None else (None if args.cookies else config["cookies_from_browser"])
-    auth_args(cookies_file, cookies_browser)  # Validate even before starting network work.
-    auth = {"cookies_file": cookies_file, "cookies_from_browser": cookies_browser}
+    auth = {"cookies_file": cookies_file, "cookies_from_browser": cookies_browser, "no_cookies": args.no_cookies}
+    auth_args(**auth)  # Validate even before starting network work.
 
     gemini_key = load_gemini_key()
     if resolve_engine(args.engine or config["engine"], bool(gemini_key)) == "gemini":
