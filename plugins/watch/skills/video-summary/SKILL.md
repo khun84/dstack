@@ -24,8 +24,8 @@ Without `uv`, use `python3` with `yt-dlp` on PATH. `ffmpeg` is always needed. Pa
 Keep every flag on the third line. They keep the video on this machine, send only its audio to ILMU, stop platform captions from replacing ILMU, and keep saved cookies out of the download.
 
 - **ILMU only.** If ILMU fails or is not configured, report the error and stop. Never use another speech provider or download a speech model.
-- **Settings.** ILMU needs `WATCH_ILMU_BASE_URL` and `ILMU_API_KEY` in the environment or in `~/.config/watch/.env`. Never print the key. Model names depend on the server: a gateway may use `ilmu/ilmu-asr-v4.4`, which is the default, but `https://api.ilmu.ai/v1` needs `WATCH_ILMU_MODEL=ilmu-asr-v4.4`.
-- **Cloud hosts, such as Grok Bot.** Run everything on the cloud computer. It cannot reach `127.0.0.1` on the user's machine, so use the public ILMU address. Ask for `ILMU_API_KEY` with the host's secure secret card, never in the chat. If `uv` or `ffmpeg` is missing, install it. If the site blocks the cloud computer, tell the user. In Grok Bot they can turn on **Route traffic through this computer** in the settings.
+- **Settings.** ILMU needs `WATCH_ILMU_BASE_URL`, `WATCH_ILMU_MODEL`, and `ILMU_API_KEY` in the environment or in `~/.config/watch/.env`. If one is missing, ask the user for it. Never guess an address or a model name, and never print the key.
+- **Cloud hosts, such as Grok Bot.** Run everything on the cloud computer. It cannot reach `127.0.0.1` on the user's machine, so it needs an ILMU address that the cloud can reach. Ask the user for that address. Ask for `ILMU_API_KEY` with the host's secure secret card, never in the chat. If `uv` or `ffmpeg` is missing, install it. If the site blocks the cloud computer, tell the user. In Grok Bot they can turn on **Route traffic through this computer** in the settings.
 - **Login.** If the site needs a login, tell the user and wait for permission. Only then replace `--no-cookies` with `--cookies-from-browser <browser>`.
 - **Partial evidence.** If the report lists a missing interval, no speech, or missing frames, say so in the summary.
 

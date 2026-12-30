@@ -25,6 +25,7 @@ import whisper
 BASE = 'http://127.0.0.1:9/v1'
 ENDPOINT = BASE + '/audio/transcriptions'
 KEY = 'unit-ilmu'
+MODEL = 'unit-model'
 SCRIPTS = Path(watch.__file__).parent
 TEXT_ONLY = {'text': 'hello from ilmu', 'usage': {'type': 'duration', 'seconds': 30}}
 GROQ_BODY = {'segments': [{'start': 1, 'end': 2, 'text': 'hello from groq'}]}
@@ -77,6 +78,7 @@ def fake_http(monkeypatch):
 def ilmu_env(monkeypatch):
     monkeypatch.setenv('WATCH_ILMU_BASE_URL', BASE)
     monkeypatch.setenv('ILMU_API_KEY', KEY)
+    monkeypatch.setenv('WATCH_ILMU_MODEL', MODEL)
 
 
 @pytest.fixture
@@ -120,10 +122,10 @@ def test_text_only_response_is_reported_without_a_timestamp(ilmu_env, fake_http,
     assert 'There are no speech timestamps' in out
     assert 'could not be cut' not in out
     assert not re.search(r'\[\d\d:\d\d\]', out)
-    assert 'via ilmu (ilmu/ilmu-asr-v4.4)' in out
+    assert f'via ilmu ({MODEL})' in out
     [call] = fake.calls
     assert call['url'] == ENDPOINT and call['auth'] == f'Bearer {KEY}'
-    assert call['fields'] == {'model': 'ilmu/ilmu-asr-v4.4', 'response_format': 'json'}
+    assert call['fields'] == {'model': MODEL, 'response_format': 'json'}
 
 
 def test_one_whole_clip_segment_is_not_a_timestamp(ilmu_env, fake_http, talk, tmp_path):
@@ -225,7 +227,7 @@ def test_saved_backend_selects_ilmu(ilmu_env, other_keys, fake_http, talk, run_w
 def test_settings_come_from_the_user_file_but_never_the_project_file(fake_http, talk, run_watch, monkeypatch):
     Path('.env').write_text('WATCH_ILMU_BASE_URL=https://project.example/v1\nWATCH_ILMU_MODEL=project-model\nILMU_API_KEY=unit-project\n')
     fake = fake_http(TEXT_ONLY)
-    with pytest.raises(config.ConfigError, match='WATCH_ILMU_BASE_URL and ILMU_API_KEY'):
+    with pytest.raises(config.ConfigError, match='WATCH_ILMU_BASE_URL and WATCH_ILMU_MODEL and ILMU_API_KEY'):
         run_watch(talk, '--whisper', 'ilmu')
     config.write_settings({'WATCH_ILMU_BASE_URL': 'https://user.example/v1/', 'WATCH_ILMU_MODEL': 'user-model', 'ILMU_API_KEY': 'unit-user'})
     code, _, _ = run_watch(talk, '--whisper', 'ilmu')
@@ -248,7 +250,7 @@ def test_unsafe_url_is_refused_without_echoing_it(monkeypatch, ilmu_env, url):
 @pytest.mark.parametrize('url', ['https://asr.example/v1', 'http://127.0.0.1:3000/v1', 'http://localhost/v1', 'http://[::1]:3000/v1'])
 def test_https_and_loopback_urls_are_allowed(monkeypatch, ilmu_env, url):
     monkeypatch.setenv('WATCH_ILMU_BASE_URL', url)
-    assert config.load_ilmu() == (url + '/audio/transcriptions', 'ilmu/ilmu-asr-v4.4', KEY)
+    assert config.load_ilmu() == (url + '/audio/transcriptions', MODEL, KEY)
 
 
 @pytest.fixture
@@ -336,6 +338,7 @@ def test_key_is_not_sent_to_a_redirect_target(monkeypatch, talk, tmp_path):
     monkeypatch.setenv('NO_PROXY', '*')
     monkeypatch.setenv('WATCH_ILMU_BASE_URL', f'http://127.0.0.1:{server.server_port}/v1')
     monkeypatch.setenv('ILMU_API_KEY', KEY)
+    monkeypatch.setenv('WATCH_ILMU_MODEL', MODEL)
     monkeypatch.setattr(whisper, 'urlopen', urllib.request.urlopen)
     try:
         whisper.transcribe_video(str(talk), tmp_path / 'audio.mp3', backend='ilmu')
@@ -402,11 +405,18 @@ def test_setup_saves_ilmu_and_asks_for_what_is_missing(monkeypatch, capsys):
     monkeypatch.setattr(setup, '_check_binaries', lambda: [])
     monkeypatch.setattr(sys, 'argv', ['setup', '--backend', 'ilmu'])
     assert setup.main() == 3
-    assert 'WATCH_ILMU_BASE_URL and ILMU_API_KEY' in capsys.readouterr().err
+    assert 'WATCH_ILMU_BASE_URL and WATCH_ILMU_MODEL and ILMU_API_KEY' in capsys.readouterr().err
     assert setup.is_first_run() and setup._status()['backend_ready'] is False
-    config.write_settings({'WATCH_ILMU_BASE_URL': BASE, 'ILMU_API_KEY': KEY})
+    config.write_settings({'WATCH_ILMU_BASE_URL': BASE, 'WATCH_ILMU_MODEL': MODEL, 'ILMU_API_KEY': KEY})
     assert setup.main() == 0
     status = setup._status()
     assert status['configured_backend'] == 'ilmu' and status['backend_ready'] is True
     assert not setup.is_first_run()
     assert KEY not in json.dumps(status) + ''.join(capsys.readouterr())
+
+
+def test_model_name_has_no_default(monkeypatch, ilmu_env):
+    assert config.load_ilmu()[1] == MODEL
+    monkeypatch.delenv('WATCH_ILMU_MODEL')
+    with pytest.raises(config.ConfigError, match='needs WATCH_ILMU_MODEL in'):
+        config.load_ilmu()

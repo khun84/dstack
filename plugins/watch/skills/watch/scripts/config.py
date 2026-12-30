@@ -17,7 +17,6 @@ DETAILS = {'transcript', 'efficient', 'balanced', 'token-burner'}
 BACKENDS = {'auto', 'groq', 'openai', 'whisperx', 'ilmu', 'none'}
 ENGINES = {'auto', 'gemini', 'local'}
 DEFAULT_GEMINI_MODEL = 'gemini-3.7-flash'
-DEFAULT_ILMU_MODEL = 'ilmu/ilmu-asr-v4.4'
 
 
 class ConfigError(ValueError):
@@ -150,18 +149,19 @@ def load_ilmu() -> tuple[str, str, str]:
     Returns:
       ``(endpoint, model, api_key)``: the full transcription URL
       (``WATCH_ILMU_BASE_URL`` plus ``/audio/transcriptions``), the model name
-      (``WATCH_ILMU_MODEL``, default ``DEFAULT_ILMU_MODEL``), and the secret
+      (``WATCH_ILMU_MODEL``, spelled as that server expects), and the secret
       ``ILMU_API_KEY``. All three are non-empty.
 
     Raises:
-      ConfigError: The URL or key is missing, or the URL is neither https nor
+      ConfigError: The URL, model, or key is missing, or the URL is neither https nor
         plain http to a loopback host. The message names the setting and never
         contains a value.
     """
     cfg = get_config(backend_override='ilmu')
     base = cfg['ilmu_base_url']
     key = os.environ.get('ILMU_API_KEY', '').strip() or read_env_file().get('ILMU_API_KEY', '').strip()
-    missing = [name for name, value in (('WATCH_ILMU_BASE_URL', base), ('ILMU_API_KEY', key)) if not value]
+    missing = [name for name, value in (('WATCH_ILMU_BASE_URL', base), ('WATCH_ILMU_MODEL', cfg['ilmu_model']),
+                                   ('ILMU_API_KEY', key)) if not value]
     if missing:
         raise ConfigError(f"The ilmu backend needs {' and '.join(missing)} in the environment or {CONFIG_FILE}.")
     try:
@@ -230,7 +230,7 @@ def get_config(*, backend_override: str | None = None) -> dict:
         'whisperx_language': setting('WATCH_WHISPERX_LANGUAGE'),
         'whisperx_timeout': setting('WATCH_WHISPERX_TIMEOUT'),
         'ilmu_base_url': setting('WATCH_ILMU_BASE_URL'),
-        'ilmu_model': setting('WATCH_ILMU_MODEL', DEFAULT_ILMU_MODEL) or DEFAULT_ILMU_MODEL,
+        'ilmu_model': setting('WATCH_ILMU_MODEL'),
     }
 
 

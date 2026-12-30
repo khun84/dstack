@@ -67,7 +67,7 @@ Then ask: **For videos without captions, how should watch transcribe?** Present:
 1. `whisperx` (recommended): local transcription, no API key; audio stays on the machine. One-time download of about 1.5 GB. Requires 3 GB free disk, 8 GB RAM, and a compatible 64-bit CPU. Apple Silicon macOS is verified; Linux/Windows recipes and Intel macOS are untested.
 2. `groq`: fast cloud transcription, needs a Groq key.
 3. `openai`: cloud transcription, needs an OpenAI key.
-4. `ilmu`: ILMU ASR; needs a base URL and a key. It returns text without speech timestamps.
+4. `ilmu`: ILMU ASR; needs a base URL, a model name, and a key. It returns text without speech timestamps.
 5. `none`: captions only; no speech fallback.
 
 Use an existing explicit backend choice without asking again. Do not treat silence as permission to install local models or upload audio; the no-key/no-install path remains available.
@@ -148,7 +148,7 @@ Full-track caption availability is checked before focus filtering. A silent focu
 
 `WATCH_WHISPER_BACKEND=auto|groq|openai|whisperx|ilmu|none` chooses the saved fallback. In `auto`, each provider looks up its key in environment → user config → cwd `.env`, preferring Groq before checking OpenAI. Explicit provider choices never borrow another provider's key.
 
-`ilmu` runs only when it is chosen; `auto` never picks it, and a failed or empty ILMU run never calls another provider. Set `WATCH_ILMU_BASE_URL` (for example `https://asr.example.com/v1`; plain http only for a loopback host), `ILMU_API_KEY`, and optionally `WATCH_ILMU_MODEL` (default `ilmu/ilmu-asr-v4.4`) in the environment or `~/.config/watch/.env`. The cwd `.env` is not read for these. ILMU normally returns text without speech timestamps, so the report gives the span of the uploaded audio instead. Never present that span as the time of a quote, and expect text from outside a `--start`/`--end` range. Every successful raw response is saved in the work dir under `ilmu-raw/` and listed in the report.
+`ilmu` runs only when it is chosen; `auto` never picks it, and a failed or empty ILMU run never calls another provider. Set `WATCH_ILMU_BASE_URL` (for example `https://asr.example.com/v1`; plain http only for a loopback host), `WATCH_ILMU_MODEL`, and `ILMU_API_KEY` in the environment or `~/.config/watch/.env`. None of them has a default. The cwd `.env` is not read for these. ILMU normally returns text without speech timestamps, so the report gives the span of the uploaded audio instead. Never present that span as the time of a quote, and expect text from outside a `--start`/`--end` range. Every successful raw response is saved in the work dir under `ilmu-raw/` and listed in the report.
 
 WhisperX defaults: `WATCH_WHISPERX_MODEL=small`, `WATCH_WHISPERX_DEVICE=cpu`, `WATCH_WHISPERX_COMPUTE_TYPE=int8`, `WATCH_WHISPERX_BATCH_SIZE=8`. No alignment or diarization is run. `WATCH_WHISPERX_LANGUAGE=es` (for example) gives a spoken-language hint; never infer it from `--sub-lang`, which may request a translation. Without a hint, auto-detection is used but reported as unverified because WhisperX 3.8.6 mislabels its JSON language when alignment is disabled.
 

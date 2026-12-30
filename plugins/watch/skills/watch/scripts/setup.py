@@ -22,7 +22,7 @@ _PERM_WARNED: set[str] = set()
 ENV_TEMPLATE = '''# /watch configuration. No shell interpolation; last assignment wins.
 # Native captions always come first. Optional fallback: auto|whisperx|groq|openai|ilmu|none.
 # auto preserves the Groq-then-OpenAI preference for existing installations.
-# ilmu also needs WATCH_ILMU_BASE_URL and ILMU_API_KEY.
+# ilmu also needs WATCH_ILMU_BASE_URL, WATCH_ILMU_MODEL, and ILMU_API_KEY.
 # The first-run skill wizard sets WATCH_DETAIL and WATCH_WHISPER_BACKEND.
 # WATCH_ENGINE=auto|gemini|local. auto uses Gemini when GEMINI_API_KEY is set.
 # With the gemini engine, local videos are uploaded to Google for analysis.
